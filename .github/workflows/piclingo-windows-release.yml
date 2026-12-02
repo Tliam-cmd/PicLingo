@@ -29,13 +29,13 @@ jobs:
           $project = if (Test-Path piclingo) { 'piclingo' } else { '.' }
           "PROJECT=$project" >> $env:GITHUB_ENV
           Set-Location $project
-          if (-not $env:PICLINGO_UPDATE_PRIVATE_KEY -or -not $env:GH_TOKEN) { throw '请配置更新签名私钥' }
-          node -e 'const c=require("crypto"),f=require("fs");const a=c.createPublicKey(c.createPrivateKey(process.env.PICLINGO_UPDATE_PRIVATE_KEY)).export({type:"spki",format:"pem"});if(a!==f.readFileSync("modules/psd-export/packaging/update-public-key.pem","utf8"))throw Error("发布私钥与客户端公钥不匹配");'
+          if (-not $env:PICLINGO_UPDATE_PRIVATE_KEY -or -not $env:GH_TOKEN) { throw 'Please configure the update signing private key' }
+          node -e 'const c=require("crypto"),f=require("fs");const a=c.createPublicKey(c.createPrivateKey(process.env.PICLINGO_UPDATE_PRIVATE_KEY)).export({type:"spki",format:"pem"});if(a!==f.readFileSync("modules/psd-export/packaging/update-public-key.pem","utf8"))throw Error("Release private key does not match client public key");'
           $repo = (Get-Content modules/psd-export/packaging/release-channel.json -Raw | ConvertFrom-Json).repository
           $visibility = gh api "repos/$repo" --jq '.visibility'
-          if ($LASTEXITCODE -ne 0 -or $visibility -ne 'public') { throw '更新发布仓库必须存在且可公开下载' }
+          if ($LASTEXITCODE -ne 0 -or $visibility -ne 'public') { throw 'The release repository must exist and be publicly downloadable' }
           $version = (Get-Content outputs/PicLingo-Liquid-Glass/package.json -Raw | ConvertFrom-Json).version
-          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "piclingo-v$version") { throw '标签与应用版本不一致' }
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "piclingo-v$version") { throw 'Tag does not match application version' }
           "VERSION=$version" >> $env:GITHUB_ENV
           "RELEASE_REPO=$repo" >> $env:GITHUB_ENV
       - name: Build and test
@@ -47,9 +47,9 @@ jobs:
         run: |
           Set-Location $env:PROJECT
           & modules/psd-export/packaging/build-all-windows.ps1
-          if ($LASTEXITCODE -ne 0) { throw '构建失败' }
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           node --test modules/psd-export/tests/updates.test.cjs modules/psd-export/tests/release-signature.test.cjs
-          if ($LASTEXITCODE -ne 0) { throw '更新测试失败' }
+          if ($LASTEXITCODE -ne 0) { throw 'Update tests failed' }
       - name: Sign metadata and publish
         shell: pwsh
         env:
@@ -60,14 +60,14 @@ jobs:
           Set-Location $env:PROJECT
           $folder = "outputs/windows-$env:VERSION"
           node modules/psd-export/packaging/sign-release.cjs $folder
-          if ($LASTEXITCODE -ne 0) { throw '更新清单签名失败' }
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to sign update manifest' }
           $tag = "v$env:VERSION"
           gh release view $tag --repo $env:RELEASE_REPO 2>$null
-          if ($LASTEXITCODE -eq 0) { throw '版本已存在，请增加版本号，禁止覆盖已发布更新' }
+          if ($LASTEXITCODE -eq 0) { throw 'Release already exists; bump the version instead of overwriting a published update' }
           gh release create $tag --repo $env:RELEASE_REPO --draft --title "PicLingo $env:VERSION" --notes-file modules/psd-export/packaging/release-notes.md "$folder/PicLingo-Setup-$env:VERSION.exe" "$folder/PicLingo-Setup-$env:VERSION.exe.blockmap" "$folder/latest.yml"
-          if ($LASTEXITCODE -ne 0) { throw '更新上传失败' }
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to upload update assets' }
           gh release edit $tag --repo $env:RELEASE_REPO --draft=false --latest
-          if ($LASTEXITCODE -ne 0) { throw '发布失败，草稿已保留' }
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to publish release; draft has been preserved' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

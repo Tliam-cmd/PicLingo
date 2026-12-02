@@ -1,13 +1,13 @@
-﻿# 从源码构建两个后端和 NSIS 安装包，更新凭据通过环境变量提供。
+﻿# Build both backend workers and the NSIS installer from source; update credentials are provided via environment variables.
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
 function Checked([string]$program, [string[]]$arguments) {
     & $program @arguments
-    if ($LASTEXITCODE -ne 0) { throw ('构建失败 ' + $program + '，退出码 ' + $LASTEXITCODE) }
+    if ($LASTEXITCODE -ne 0) { throw ('Build failed for ' + $program + ' with exit code ' + $LASTEXITCODE) }
 }
 Push-Location $root
 try {
-    Checked 'python' @('-c','import sys; assert sys.version_info[:2] == (3,12), "需要 Python 3.12"')
+    Checked 'python' @('-c','import sys; assert sys.version_info[:2] == (3,12), "Python 3.12 is required"')
     $ocrEnvironment = Join-Path $root 'work\venv'
     $psdEnvironment = Join-Path $root 'modules\psd-export\.venv'
     foreach ($environment in @($ocrEnvironment,$psdEnvironment)) {

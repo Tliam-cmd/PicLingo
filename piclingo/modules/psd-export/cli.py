@@ -1,4 +1,4 @@
-"""【待 Mac 实机验证】PSD 阶段 1 命令行入口，全部状态写入独立任务目录。"""
+"""[Pending macOS hardware verification] PSD Phase 1 CLI entry point; writes all state into an isolated run directory."""
 import argparse
 import contextlib
 import hashlib
@@ -36,7 +36,7 @@ def file_hash(path):
 class Journal:
     def __init__(self, path):
         self.path = path
-        self.step = "初始化"
+        self.step = "init"
 
     def __call__(self, level, step, message, **details):
         event = {"time": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "level": level,
@@ -49,14 +49,14 @@ class Journal:
     def timing(self, name):
         self.step = name
         started = time.monotonic()
-        self("info", name, "开始")
+        self("info", name, "started")
         try:
             yield
         except BaseException:
-            self("error", name, "步骤失败", elapsed_ms=round((time.monotonic() - started) * 1000))
+            self("error", name, "step failed", elapsed_ms=round((time.monotonic() - started) * 1000))
             raise
         else:
-            self("info", name, "完成", elapsed_ms=round((time.monotonic() - started) * 1000))
+            self("info", name, "completed", elapsed_ms=round((time.monotonic() - started) * 1000))
 
 
 def load_config(path):
@@ -68,50 +68,50 @@ def load_config(path):
     }
     for key, choices in allowed.items():
         if config[key] not in choices:
-            raise ValueError("配置 %s 必须为 %s" % (key, choices))
+            raise ValueError("Config %s must be one of %s" % (key, choices))
     output = config["output"]
     if output["format"] not in ("png", "jpg", "psd") or output["size"] != "original":
-        raise ValueError("输出支持原尺寸 PNG / JPG / PSD")
+        raise ValueError("Output only supports original-size PNG / JPG / PSD")
     if output["overwrite"]:
-        raise ValueError("阶段 1 使用禁止覆盖输出的策略，请另选输出文件名")
+        raise ValueError("Phase 1 prohibits overwriting outputs; please choose a different output filename")
     if config["overflow"]["strategy"] not in ("warn", "shrink"):
-        raise ValueError("溢出策略必须为 warn 或 shrink")
+        raise ValueError("Overflow strategy must be 'warn' or 'shrink'")
     if not 1 <= float(config["overflow"]["minimum_font_size"]) <= 1000:
-        raise ValueError("最小字号必须为 1～1000")
+        raise ValueError("minimum_font_size must be between 1 and 1000")
     if not 0 <= int(output["jpg_quality"]) <= 100:
-        raise ValueError("JPG 质量必须为 0～100")
+        raise ValueError("jpg_quality must be between 0 and 100")
     smart = config["smart_objects"]
     if smart["embedded"] not in ("process", "skip") or smart["linked"] != "report":
-        raise ValueError("智能对象配置仅支持 embedded=process/skip，linked=report")
+        raise ValueError("smart_objects config only supports embedded=process/skip and linked=report")
     if not isinstance(smart["max_depth"], int) or not 0 <= smart["max_depth"] <= 20:
-        raise ValueError("智能对象最大深度必须为 0～20")
+        raise ValueError("smart_objects.max_depth must be between 0 and 20")
     ps = config["photoshop"]
     for key in ("retry_delay_seconds", "probe_timeout_seconds", "task_timeout_seconds", "expected_major"):
         if not isinstance(ps[key], int) or ps[key] <= 0:
-            raise ValueError("photoshop.%s 必须为正整数" % key)
+            raise ValueError("photoshop.%s must be a positive integer" % key)
     if not isinstance(ps["busy_retries"], int) or not 0 <= ps["busy_retries"] <= 10:
-        raise ValueError("busy_retries 必须为 0～10")
+        raise ValueError("busy_retries must be between 0 and 10")
     if ps["task_timeout_seconds"] < 5:
-        raise ValueError("task_timeout_seconds 至少为 5 秒")
+        raise ValueError("task_timeout_seconds must be at least 5 seconds")
     if not config["photoshop"]["suppress_dialogs"]:
-        raise ValueError("自动化必须启用 suppress_dialogs，避免无人值守时弹窗阻塞")
+        raise ValueError("Automation requires suppress_dialogs=true to prevent modal dialogs from blocking unattended runs")
     if config["header_row"] < 1:
-        raise ValueError("header_row 从 1 开始")
+        raise ValueError("header_row must be >= 1")
     aliases_seen = {}
     for code, aliases in config["language_aliases"].items():
         for alias in [code] + aliases:
             token = header_token(alias)
             if not token:
-                raise ValueError("语言别名不能为空")
+                raise ValueError("Language alias cannot be empty")
             if token in aliases_seen and aliases_seen[token] != code:
-                raise ValueError("语言别名重复映射：" + str(alias))
+                raise ValueError("Duplicate language alias mapping: " + str(alias))
             aliases_seen[token] = code
     return config
 
 
 @contextlib.contextmanager
 def photoshop_lock():
-    # 操作系统锁在进程退出时释放，文件保留，避免删除锁文件造成并发窗口。
+    # OS lock is released on process exit; keep the lock file on disk to avoid a concurrency race window.
     lock_path = ROOT / "runs" / "photoshop.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+b") as stream:
@@ -128,11 +128,11 @@ def photoshop_lock():
                 import fcntl
                 fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as error:
-            raise RuntimeError("另一个 PSD 任务正在使用 Photoshop，请等待任务结束") from error
+            raise RuntimeError("Another PSD task is currently using Photoshop; please wait for it to finish") from error
         try:
             marker = ROOT / "runs" / "RECOVERY_REQUIRED.json"
             if marker.exists():
-                raise RuntimeError("之前的调用超时且执行状态不确定，请先检查 " + str(marker) + "，按 README 恢复后再运行")
+                raise RuntimeError("A previous invocation timed out with an uncertain execution state. Inspect " + str(marker) + " and follow the README recovery steps before retrying")
             yield
         finally:
             stream.seek(0)
@@ -147,7 +147,7 @@ def bridge_command(config, driver, transport, probe=False):
     if sys.platform == "win32":
         powershell = shutil.which("powershell.exe")
         if not powershell:
-            raise RuntimeError("找不到 Windows PowerShell")
+            raise RuntimeError("Windows PowerShell not found")
         command = [powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-STA",
                    "-File", str(RESOURCE_ROOT / "adapters" / "windows.ps1"), "-Driver", str(driver),
                    "-TransportLog", str(transport), "-ProgId", ps["windows_progid"],
@@ -158,13 +158,13 @@ def bridge_command(config, driver, transport, probe=False):
     if sys.platform == "darwin":
         app = Path(ps["mac_application"]).expanduser()
         if not app.is_dir():
-            raise FileNotFoundError("未找到 Photoshop 应用，请修改 photoshop.mac_application：" + str(app))
+            raise FileNotFoundError("Photoshop application not found; update photoshop.mac_application: " + str(app))
         code = ('"PICLINGO_PROBE:" + app.version + ":documents=" + app.documents.length;'
                 if probe else "$.evalFile(File(" + json.dumps(str(driver), ensure_ascii=True) + "));" )
         timeout = ps["probe_timeout_seconds"] if probe else ps["task_timeout_seconds"]
         return ["/usr/bin/osascript", str(RESOURCE_ROOT / "adapters" / "macos.applescript"), str(app), code,
                 str(timeout), str(ps["busy_retries"]), str(ps["retry_delay_seconds"])]
-    raise RuntimeError("当前仅支持 Windows 和 macOS")
+    raise RuntimeError("Only Windows and macOS are currently supported")
 
 
 def invoke_bridge(config, driver, run_dir, log, probe=False):
@@ -199,31 +199,31 @@ def invoke_bridge(config, driver, run_dir, log, probe=False):
             while process.poll() is None:
                 pump()
                 if time.monotonic() - started > timeout:
-                    raise TimeoutError("调用超过 %s 秒，Photoshop 可能处于对话框、忙碌状态或仍在执行" % timeout)
+                    raise TimeoutError("Invocation exceeded %s seconds; Photoshop may be showing a dialog, busy, or still executing" % timeout)
                 time.sleep(0.2)
         except BaseException:
-            # 只终止调用进程，禁止强制关闭用户的 Photoshop。
+            # Only terminate the bridge child process; never force-quit the user's Photoshop instance.
             if process.poll() is None:
                 process.kill()
             process.wait()
             json_write(ROOT / "runs" / "RECOVERY_REQUIRED.json", {
                 "run_dir": str(run_dir), "probe": probe,
-                "message": "调用中断。检查 Photoshop 是否仍忙碌、是否有未完成脚本及文档，再按 README 恢复。"})
+                "message": "Invocation interrupted. Check whether Photoshop is still busy or has unfinished scripts/documents, then follow the README recovery steps."})
             raise
         finally:
             pump()
     raw_output = stdout_path.read_text(encoding="utf-8-sig", errors="replace")
     if raw_output.strip():
-        log("info" if process.returncode == 0 else "error", "桥接输出", raw_output.strip())
+        log("info" if process.returncode == 0 else "error", "Bridge Output", raw_output.strip())
     if process.returncode:
-        raise RuntimeError("Photoshop 桥接失败，退出码 %s，完整输出见 %s" % (process.returncode, stdout_path))
+        raise RuntimeError("Photoshop bridge failed with exit code %s; see full output at %s" % (process.returncode, stdout_path))
     return raw_output
 
 
 def make_driver(request, run_dir):
     driver = run_dir / "driver.jsx"
-    # ASCII JSON 字面量兼容 ES3，并避免路径和译文被当作脚本代码。
-    source = "// 【待 Mac 实机验证】此文件由命令行生成。\n"
+    # ASCII JSON literals are ES3-compatible and prevent paths or translations from being evaluated as script code.
+    source = "// [Pending macOS hardware verification] Generated by CLI.\n"
     source += "var PL_REQUEST = " + json.dumps(request, ensure_ascii=True) + ";\n"
     source += "$.evalFile(File(" + json.dumps(str(RESOURCE_ROOT / "photoshop" / "shared.jsx"), ensure_ascii=True) + "));\n"
     driver.write_text(source, encoding="utf-8")
@@ -234,41 +234,41 @@ def inspect_png(path):
     with path.open("rb") as stream:
         data = stream.read(24)
     if len(data) != 24 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
-        raise ValueError("输出不是有效 PNG 文件")
+        raise ValueError("Output is not a valid PNG file")
     dimensions = struct.unpack(">II", data[16:24])
     if not all(dimensions):
-        raise ValueError("PNG 尺寸无效")
+        raise ValueError("Invalid PNG dimensions")
     with path.open("rb") as stream:
         stream.seek(8)
         image_data = False
         while True:
             header = stream.read(8)
             if len(header) != 8:
-                raise ValueError("PNG 缺少结束块")
+                raise ValueError("PNG is missing IEND chunk")
             length, kind = struct.unpack(">I4s", header)
-            # 流式校验，避免将大图片的单个数据块一次载入内存。
+            # Stream checksum verification to avoid loading a large single chunk into memory at once.
             checksum = zlib.crc32(kind)
             remaining = length
             while remaining:
                 block = stream.read(min(remaining, 1024 * 1024))
                 if not block:
-                    raise ValueError("PNG 数据不完整")
+                    raise ValueError("Incomplete PNG data")
                 checksum = zlib.crc32(block, checksum)
                 remaining -= len(block)
             expected = stream.read(4)
             if len(expected) != 4 or checksum & 0xFFFFFFFF != struct.unpack(">I", expected)[0]:
-                raise ValueError("PNG 数据校验失败")
+                raise ValueError("PNG CRC verification failed")
             image_data = image_data or kind == b"IDAT"
             if kind == b"IEND":
                 if not image_data or length or stream.read(1):
-                    raise ValueError("PNG 结束块异常")
+                    raise ValueError("Malformed PNG IEND chunk")
                 break
     return dimensions
 
 
 def tag_srgb(path):
-    # 部分 Photoshop 版本的 PNG saveAs 仅写 XMP，补标准 sRGB 块以明确颜色解释。
-    # 此操作仅用于已在 Photoshop 中转换为标准 sRGB 的像素，不重新编码图像。
+    # Some Photoshop versions only write XMP on PNG saveAs; inject a standard sRGB chunk for explicit color interpretation.
+    # Only apply to pixels already converted to standard sRGB in Photoshop; does not re-encode the image.
     with path.open("rb") as stream:
         stream.seek(8)
         while True:
@@ -284,7 +284,7 @@ def tag_srgb(path):
     temporary = path.with_name(path.name + ".tagged")
     try:
         with path.open("rb") as source, temporary.open("xb") as destination:
-            destination.write(source.read(33))  # PNG 签名及 IHDR 块。
+            destination.write(source.read(33))  # PNG signature and IHDR chunk.
             destination.write(chunk)
             shutil.copyfileobj(source, destination)
         os.replace(temporary, path)
@@ -294,33 +294,33 @@ def tag_srgb(path):
 
 
 def diagnose(config, run_dir, log):
-    with log.timing("环境诊断"):
-        log("info", "系统信息", "当前环境", system=platform.platform(), architecture=platform.machine(),
-            python=sys.version, executable=sys.executable, mac_validation="待 Mac 实机验证")
+    with log.timing("Environment Diagnostics"):
+        log("info", "System Info", "Current environment", system=platform.platform(), architecture=platform.machine(),
+            python=sys.version, executable=sys.executable, mac_validation="Pending macOS hardware verification")
         if sys.platform == "darwin":
             for command in (["/usr/bin/sw_vers"], ["/usr/bin/uname", "-m"]):
                 result = subprocess.run(command, capture_output=True, text=True, timeout=10)
-                log("info", "系统信息", result.stdout.strip(), stderr=result.stderr, returncode=result.returncode)
+                log("info", "System Info", result.stdout.strip(), stderr=result.stderr, returncode=result.returncode)
         invoke_bridge(config, run_dir / "unused.jsx", run_dir, log, probe=True)
-        log("info", "自动化权限", "当前启动程序已成功发送只读脚本并收到响应。此结果仅适用于当前启动程序和当前用户。")
+        log("info", "Automation Permission", "The current host app successfully sent a read-only probe script and received a response. This applies only to the current host app and user.")
 
 
 def execute(args, config, run_dir, log):
-    with log.timing("输入检查"):
+    with log.timing("Input Validation"):
         psd = Path(args.psd).expanduser().resolve(strict=True)
         excel = Path(args.excel).expanduser().resolve(strict=True)
         output = Path(args.out).expanduser().resolve()
         output_format = config["output"]["format"]
         if psd.suffix.lower() != ".psd" or excel.suffix.lower() != ".xlsx" or output.suffix.lower() != "." + output_format:
-            raise ValueError("输入必须为 PSD 与 XLSX，输出扩展名必须与配置格式一致")
+            raise ValueError("Inputs must be PSD and XLSX files, and output extension must match the configured format")
         if output.exists():
-            raise FileExistsError("输出已存在，请更换文件名：" + str(output))
+            raise FileExistsError("Output file already exists; please choose a different filename: " + str(output))
         output.parent.mkdir(parents=True, exist_ok=True)
         before = file_hash(psd)
-        log("info", "输入检查", "原始 PSD 哈希", path=str(psd), sha256=before)
-    with log.timing("读取Excel"):
+        log("info", "Input Validation", "Source PSD hash", path=str(psd), sha256=before)
+    with log.timing("Read Excel"):
         target, entries = read_excel(excel, args.lang, config, log)
-    with log.timing("连接探测"):
+    with log.timing("Connection Probe"):
         invoke_bridge(config, run_dir / "unused.jsx", run_dir, log, probe=True)
     staging = output.parent / (".piclingo-" + run_dir.name + "." + output_format)
     request = {
@@ -334,25 +334,25 @@ def execute(args, config, run_dir, log):
     result = None
     published = False
     try:
-        with log.timing("Photoshop处理"):
+        with log.timing("Photoshop Processing"):
             invoke_bridge(config, driver, run_dir, log)
             result_path = run_dir / "result.json"
             if not result_path.exists():
-                raise RuntimeError("脚本未生成结果，检查 Photoshop 日志及脚本加载错误")
+                raise RuntimeError("Script did not produce a result; check Photoshop logs and script loading errors")
             result = json.loads(result_path.read_text(encoding="utf-8-sig"))
             if not result["ok"]:
-                raise RuntimeError("%s：%s" % (result.get("failed_step"), result.get("error")))
-        with log.timing("输出验收"):
+                raise RuntimeError("%s: %s" % (result.get("failed_step"), result.get("error")))
+        with log.timing("Output Verification"):
             dimensions = result["dimensions"]
             if output_format == "png" and list(inspect_png(staging)) != dimensions:
-                raise ValueError("PNG 尺寸与原始 PSD 不一致")
+                raise ValueError("PNG dimensions do not match the source PSD")
             if output_format == "png" and config["output"]["color_profile"] == "sRGB IEC61966-2.1":
                 tagged = tag_srgb(staging)
                 inspect_png(staging)
-                log("info", "颜色标记", "标准 sRGB 颜色信息已核对", added_srgb_chunk=tagged)
+                log("info", "Color Tagging", "Verified standard sRGB color profile", added_srgb_chunk=tagged)
             if file_hash(psd) != before:
-                raise RuntimeError("原始 PSD 哈希发生变化，请检查是否存在外部修改")
-            # 排他创建防止并发覆盖，复制完成后才记录成功。失败时删除自己的半成品。
+                raise RuntimeError("Source PSD hash changed during processing; check for external modifications")
+            # Exclusive creation prevents concurrent overwrites; only mark success after copy completes, and clean up partial files on failure.
             created = False
             try:
                 with output.open("xb") as destination:
@@ -366,62 +366,62 @@ def execute(args, config, run_dir, log):
                     output.unlink(missing_ok=True)
                 raise
             published = True
-            log("info", "导出完成", output_format.upper() + " 已生成", output=str(output), dimensions=dimensions,
+            log("info", "Export Complete", output_format.upper() + " generated", output=str(output), dimensions=dimensions,
                 sha256=file_hash(output), report=str(run_dir / "report.json"))
     finally:
         unchanged = file_hash(psd) == before
         json_write(run_dir / "report.json", {"success": published, "input": str(psd), "output": str(output),
                    "language": target, "source_unchanged": unchanged, "photoshop": result,
-                   "notes": ["富文本按相对字符区间映射", "RTL 为实验功能，待客户验收"]})
+                   "notes": ["Rich text mapped by proportional character ranges", "RTL is experimental and requires client sign-off"]})
         if not (ROOT / "runs" / "RECOVERY_REQUIRED.json").exists():
             staging.unlink(missing_ok=True)
-        log("info" if unchanged else "error", "原稿检查", "原始 PSD 校验结束", unchanged=unchanged)
+        log("info" if unchanged else "error", "Source Integrity Check", "Source PSD verification completed", unchanged=unchanged)
 
 
 def create_fixture(args, config, run_dir, log):
     folder = Path(args.make_fixture).expanduser().resolve()
     folder.mkdir(parents=True, exist_ok=True)
-    fixture_paths = [folder / name for name in ("最小 测试 1层.psd", "多层 测试 3层.psd")]
+    fixture_paths = [folder / name for name in ("minimal-test-1layer.psd", "multi-layer-test-3layers.psd")]
     if any(path.exists() for path in fixture_paths):
-        raise FileExistsError("测试 PSD 已存在，请更换样本目录，防止覆盖")
+        raise FileExistsError("Test PSD fixture already exists; please choose a different folder to prevent overwriting")
     request = {"action": "fixture", "folder": str(folder), "config": config,
                "event_file": str(run_dir / "photoshop.jsonl"), "result_file": str(run_dir / "result.json"),
                "started_file": str(run_dir / "started.txt"),
                "deadline": int((time.time() + config["photoshop"]["task_timeout_seconds"] - 2) * 1000)}
-    with log.timing("生成测试PSD"):
+    with log.timing("Generate Test PSDs"):
         invoke_bridge(config, make_driver(request, run_dir), run_dir, log)
         result = json.loads((run_dir / "result.json").read_text(encoding="utf-8-sig"))
         if not result["ok"]:
             raise RuntimeError(result.get("error"))
         for path in fixture_paths:
             if not path.is_file():
-                raise RuntimeError("缺少测试文件：" + str(path))
+                raise RuntimeError("Missing test fixture file: " + str(path))
 
 
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="PicLingo PSD 阶段 1 命令行")
+    parser = argparse.ArgumentParser(description="PicLingo PSD Phase 1 CLI")
     parser.add_argument("--config", type=Path, default=RESOURCE_ROOT / "config.json")
     parser.add_argument("--psd")
     parser.add_argument("--excel")
     parser.add_argument("--lang")
     parser.add_argument("--out")
     parser.add_argument("--diagnose", action="store_true")
-    parser.add_argument("--make-fixture", metavar="目录")
+    parser.add_argument("--make-fixture", metavar="DIR")
     args = parser.parse_args()
     if sum([args.diagnose, bool(args.make_fixture), bool(args.psd or args.excel or args.lang or args.out)]) != 1:
-        parser.error("请选择诊断、生成测试 PSD 或翻译中的一种操作")
+        parser.error("Choose exactly one operation: --diagnose, --make-fixture, or translation (--psd/--excel/--lang/--out)")
     if not args.diagnose and not args.make_fixture and not all([args.psd, args.excel, args.lang, args.out]):
-        parser.error("翻译需要同时提供 --psd --excel --lang --out")
+        parser.error("Translation requires --psd, --excel, --lang, and --out")
     run_dir = ROOT / "runs" / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
     run_dir.mkdir(parents=True)
     log = Journal(run_dir / "run.jsonl")
-    print("任务日志目录 " + str(run_dir), flush=True)
+    print("Run log directory: " + str(run_dir), flush=True)
     try:
-        with log.timing("配置检查"):
+        with log.timing("Config Validation"):
             config = load_config(args.config.resolve())
-            log("info", "配置检查", "使用配置", config=config)
+            log("info", "Config Validation", "Loaded configuration", config=config)
         with photoshop_lock():
             if args.diagnose:
                 diagnose(config, run_dir, log)
@@ -429,12 +429,13 @@ def main():
                 create_fixture(args, config, run_dir, log)
             else:
                 execute(args, config, run_dir, log)
-        log("info", "任务结束", "成功")
+        log("info", "Task Complete", "Success")
         return 0
     except BaseException as error:
         log("error", log.step, str(error), full_error=traceback.format_exc(),
-            possible_causes=["输入文件或配置不合法", "Photoshop 未安装或 COM 注册异常",
-                             "Photoshop 正忙或有阻塞对话框", "自动化权限被拒绝", "字体、路径或颜色配置不可用"])
+            possible_causes=["Invalid input files or configuration", "Photoshop is not installed or COM registration is broken",
+                             "Photoshop is busy or blocked by a modal dialog", "Automation permission was denied",
+                             "Font, file path, or color profile is unavailable"])
         json_write(run_dir / "failure.json", {"step": log.step, "error": str(error), "traceback": traceback.format_exc()})
         return 130 if isinstance(error, KeyboardInterrupt) else 1
 

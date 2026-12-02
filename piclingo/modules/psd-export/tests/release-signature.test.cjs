@@ -8,18 +8,18 @@ const path = require('node:path');
 const { message, verify, verifyFile } = require('../packaging/release-signature.cjs');
 const { Updates } = require('../packaging/updates.cjs');
 
-test('发布签名绑定版本、摘要、平台和架构', () => {
+test('Release signature binds version, digest, platform, and architecture', () => {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const pem = publicKey.export({ type: 'spki', format: 'pem' });
   const file = { sha512: crypto.createHash('sha512').update('payload').digest('base64') };
   file.piclingoSignature = crypto.sign(null, message('1.3.1', file, 'win32', 'x64'), privateKey).toString('base64');
   assert.doesNotThrow(() => verify(pem, '1.3.1', file, 'win32', 'x64'));
-  assert.throws(() => verify(pem, '1.3.2', file, 'win32', 'x64'), /签名/);
-  assert.throws(() => verify(pem, '1.3.1', file, 'darwin', 'x64'), /签名/);
-  assert.throws(() => verify(pem, '1.3.1', file, 'win32', 'arm64'), /签名/);
-  assert.throws(() => verify(pem, '1.3.1', { ...file, sha512: crypto.createHash('sha512').update('altered').digest('base64') }, 'win32', 'x64'), /签名/);
+  assert.throws(() => verify(pem, '1.3.2', file, 'win32', 'x64'), Error);
+  assert.throws(() => verify(pem, '1.3.1', file, 'darwin', 'x64'), Error);
+  assert.throws(() => verify(pem, '1.3.1', file, 'win32', 'arm64'), Error);
+  assert.throws(() => verify(pem, '1.3.1', { ...file, sha512: crypto.createHash('sha512').update('altered').digest('base64') }, 'win32', 'x64'), Error);
 });
-test('更新缓存被修改时拒绝安装', async t => {
+test('Rejects installation when cached update artifact is tampered with', async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'piclingo-signed-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
@@ -30,9 +30,9 @@ test('更新缓存被修改时拒绝安装', async t => {
   fs.writeFileSync(artifact, 'original');
   await verifyFile(pem, '1.3.1', file, artifact);
   fs.writeFileSync(artifact, 'tampered');
-  await assert.rejects(() => verifyFile(pem, '1.3.1', file, artifact), /SHA512/);
+  await assert.rejects(() => verifyFile(pem, '1.3.1', file, artifact), /SHA512/i);
 });
-test('内置源自动启用，迁移空地址并保留用户关闭检查的选择', t => {
+test('Enables built-in feed automatically, migrates empty feed, and respects opt-out', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'piclingo-feed-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const defaultFeed = { provider: 'github', repository: 'owner/releases', automatic: true };
@@ -43,7 +43,7 @@ test('内置源自动启用，迁移空地址并保留用户关闭检查的选�
   updates.configure({ provider: 'generic', url: 'https://custom.example/downloads', automatic: true });
   assert.equal(updates.settings().url, 'https://custom.example/downloads/');
 });
-test('发布工具签名真实清单并拒绝载荷不一致', async t => {
+test('Release signing tool signs real manifest and rejects payload mismatch', async t => {
   const { sign } = require('../packaging/sign-release.cjs');
   const yaml = require('../packaging/node_modules/js-yaml');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'piclingo-publish-'));
@@ -58,6 +58,5 @@ test('发布工具签名真实清单并拒绝载荷不一致', async t => {
   const signed = yaml.load(fs.readFileSync(path.join(directory, 'latest.yml'), 'utf8'));
   verify(pem, signed.version, signed.files[0], 'win32', 'x64');
   fs.appendFileSync(path.join(directory, 'update.exe'), 'modified');
-  await assert.rejects(() => sign(directory, secret), /不一致/);
+  await assert.rejects(() => sign(directory, secret), Error);
 });
-

@@ -1,7 +1,7 @@
-// 【待 Mac 实机验证】Windows / Mac 共用的 ES3 ExtendScript，不依赖 UXP 或 JSON 全局对象。
+// [Pending macOS hardware verification] Shared Windows/macOS ES3 ExtendScript; does not depend on UXP or global JSON.
 (function (request) {
     var result = {ok: false, layers: [], tree: [], text_layers: 0, replacements: 0, warnings: 0};
-    var step = "脚本初始化";
+    var step = "Script Init";
     var owned = [];
     var previousActive = null;
     var previousDialogs = app.displayDialogs;
@@ -39,9 +39,9 @@
 
     function write(file, text, mode) {
         file.encoding = "UTF8";
-        if (!file.open(mode)) { throw new Error("无法写日志/结果：" + file.fsName + " " + file.error); }
+        if (!file.open(mode)) { throw new Error("Failed to open log/result file for writing: " + file.fsName + " " + file.error); }
         try {
-            if (!file.write(text)) { throw new Error("写文件失败：" + file.fsName + " " + file.error); }
+            if (!file.write(text)) { throw new Error("Failed to write file: " + file.fsName + " " + file.error); }
         } finally { file.close(); }
     }
 
@@ -58,7 +58,7 @@
 
     function checkDeadline() {
         if (new Date().getTime() > request.deadline) {
-            throw new Error("任务截止时间已到，终止后续处理并清理任务副本");
+            throw new Error("Task deadline exceeded; aborting remaining steps and cleaning up working copies");
         }
     }
 
@@ -66,13 +66,13 @@
         checkDeadline();
         step = name;
         var start = new Date().getTime();
-        log("info", name, "开始");
+        log("info", name, "started");
         try {
             var value = action();
-            log("info", name, "完成", {elapsed_ms: new Date().getTime() - start});
+            log("info", name, "completed", {elapsed_ms: new Date().getTime() - start});
             return value;
         } catch (error) {
-            log("error", name, "步骤失败", {elapsed_ms: new Date().getTime() - start, error: errorInfo(error)});
+            log("error", name, "step failed", {elapsed_ms: new Date().getTime() - start, error: errorInfo(error)});
             throw error;
         }
     }
@@ -182,7 +182,7 @@
                 style.putBoolean(s("fontAvailable"), true);
             }
             if (rtl && styleName === "paragraphStyle") {
-                // 25.x 统一排版引擎支持方向设置；旧版效果需要通过样张核验。
+                // Photoshop 25.x Unified Text Engine supports directionType; older versions require proof verification.
                 style.putEnumerated(s("directionType"), s("directionType"), s("dirRightToLeft"));
                 style.putBoolean(s("textEveryLineComposer"), true);
             }
@@ -260,43 +260,43 @@
         item.alignment = String(layer.textItem.justification);
         if (request.action === "inspect") {
             item.status = "inspected";
-            log("info", "读取文字", "已读取", item);
+            log("info", "Read Text", "Inspected", item);
             return;
         }
         if (!visible && request.config.hidden_layers === "skip") {
             item.status = "hidden_skipped";
-            log("info", "图层跳过", "隐藏文字图层保持原文", item);
+            log("info", "Layer Skipped", "Hidden text layer kept unchanged", item);
             return;
         }
         active(doc);
         doc.activeLayer = layer;
         if (item.fonts.missing.length) {
             item.status = "missing_font";
-            log("warning", "字体检查", "缺失字体，跳过图层", item);
-            if (request.config.missing_font === "error") { throw new Error("缺失字体：" + item.fonts.missing.join(", ")); }
+            log("warning", "Font Check", "Missing font; skipping layer", item);
+            if (request.config.missing_font === "error") { throw new Error("Missing font: " + item.fonts.missing.join(", ")); }
             return;
         }
         var entry = findEntry(layer, route);
         if (entry === null) {
             item.status = "unmatched";
-            log("warning", "词条匹配", "未匹配，保留原文", item);
-            if (request.config.unmatched === "error") { throw new Error("未匹配图层：" + path); }
+            log("warning", "Entry Match", "Unmatched; keeping source text", item);
+            if (request.config.unmatched === "error") { throw new Error("Unmatched layer: " + path); }
             return;
         }
         usedRows["$" + entry.row] = true;
         item.excel_row = entry.row;
         item.translation = entry.translation;
-        log("info", "词条匹配", "已匹配", {path: path, row: entry.row, original: item.original, translation: entry.translation});
+        log("info", "Entry Match", "Matched", {path: path, row: entry.row, original: item.original, translation: entry.translation});
         if (entry.translation === null) {
             item.status = "empty_kept";
-            log("warning", "文字替换", "译文为空，保留原文", item);
+            log("warning", "Text Replacement", "Empty translation; keeping source text", item);
             return;
         }
         var choice = entry.font_decision || {status: "unchecked", font: null};
         item.font_decision = choice;
         if (choice.status === "missing_glyphs" || choice.status === "unknown_coverage") {
             item.status = choice.status;
-            log("warning", "字形检查", "没有可验证的完整字形字体，保留原文", item);
+            log("warning", "Glyph Check", "No verified font covers all required glyphs; keeping source text", item);
             return;
         }
         var wasLocked = layer.allLocked;
@@ -306,13 +306,13 @@
         var translation = entry.translation.replace(/\r\n/g, "\r").replace(/\n/g, "\r");
         var text = descriptor(layer).getObjectValue(s("textKey"));
         var rtl = /^(ar|he|fa|ur)(-|$)/.test(request.target || "");
-        if (rtl && !request.config.rtl_enabled) { throw new Error("RTL 实验尚未启用"); }
+        if (rtl && !request.config.rtl_enabled) { throw new Error("Experimental RTL is not enabled"); }
         text.putString(s("textKey"), translation);
         remapRanges(text, "textStyleRange", "textStyle", item.original.length, translation.length, choice.font, rtl);
         remapRanges(text, "paragraphStyleRange", "paragraphStyle", item.original.length, translation.length, null, rtl);
         setText(layer, text);
         if (item.fonts.style_ranges > 1) { item.rich_text_mapping = "proportional_ranges"; }
-        if (rtl) { item.rtl_experimental = true; log("warning", "RTL实验", "已设置段落方向，连字、标点和数字需客户验收", {path: path, version: app.version}); }
+        if (rtl) { item.rtl_experimental = true; log("warning", "RTL Experimental", "Paragraph direction set; ligatures, punctuation, and numerals require client sign-off", {path: path, version: app.version}); }
         item.overflow = overflow(doc, layer, before, frame);
         if (item.overflow.possible && request.config.overflow.strategy === "shrink") {
             for (var attempt = 0; attempt < 10 && item.overflow.possible; attempt++) {
@@ -321,10 +321,10 @@
             }
             item.final_font_size = layer.textItem.size.as("pt");
         }
-        if (item.overflow.possible) { log("warning", "溢出检查", "可能溢出", item); }
+        if (item.overflow.possible) { log("warning", "Overflow Check", "Possible text overflow", item); }
         item.status = "replaced";
         result.replacements++;
-        log("info", "文字替换", "已替换", item);
+        log("info", "Text Replacement", "Replaced", item);
         layer.allLocked = wasLocked;
     }
 
@@ -342,58 +342,58 @@
         var object = descriptor(layer).getObjectValue(s("smartObject"));
         if (!object.hasKey(s("linked"))) {
             item.status = "unknown_object_unprocessed";
-            log("warning", "智能对象", "无法确定对象是否链接，保持原样", item);
+            log("warning", "Smart Object", "Cannot determine whether object is linked; leaving unchanged", item);
             return;
         }
         if (object.getBoolean(s("linked"))) {
             item.status = "linked_unprocessed";
-            log("warning", "智能对象", "链接对象未处理", item);
+            log("warning", "Smart Object", "Linked smart object not processed", item);
             return;
         }
         if ((!visible && request.config.hidden_layers === "skip" && request.action !== "inspect") || request.config.smart_objects.embedded === "skip") {
             item.status = "embedded_skipped";
-            log("info", "智能对象", "按配置跳过内嵌对象", item);
+            log("info", "Smart Object", "Skipping embedded smart object per configuration", item);
             return;
         }
         if (depth >= request.config.smart_objects.max_depth) {
             item.status = "depth_unprocessed";
-            log("warning", "智能对象", "已到嵌套深度上限", item);
+            log("warning", "Smart Object", "Reached maximum smart object nesting depth", item);
             return;
         }
-        // AI/PDF/RAW 等内容可能启动外部编辑器，阶段 1 仅处理 PS 原生内容。
+        // AI/PDF/RAW contents may launch external editors; Phase 1 only processes native Photoshop documents.
         var reference = object.hasKey(s("fileReference")) ? object.getString(s("fileReference")) : "";
         if (!/\.(psd|psb)$/i.test(reference)) {
             item.status = "non_psd_unprocessed";
-            log("warning", "智能对象", "仅处理内嵌 PSD/PSB，对象保持原样", {path: path, reference: reference});
+            log("warning", "Smart Object", "Only embedded PSD/PSB objects are supported; leaving unchanged", {path: path, reference: reference});
             return;
         }
         var existing = documentIds();
         var wasLocked = layer.allLocked;
         layer.allLocked = false;
-        // “通过拷贝新建智能对象”建立独立内容，防止回写用户打开的其他实例。
+        // Use "New Smart Object via Copy" to detach contents and prevent writing back to other user-opened instances.
         executeAction(s("placedLayerMakeCopy"), new ActionDescriptor(), DialogModes.NO);
         var independent = doc.activeLayer;
-        if (independent.id === layer.id) { throw new Error("无法建立独立智能对象副本：" + path); }
+        if (independent.id === layer.id) { throw new Error("Failed to create independent smart object copy: " + path); }
         independent.name = layer.name;
         layer.remove();
         executeAction(s("placedLayerEditContents"), new ActionDescriptor(), DialogModes.NO);
         var inner = app.activeDocument;
-        if (existing["$" + inner.id]) { throw new Error("智能对象编辑复用了已有文档，已停止以保护用户文件：" + path); }
+        if (existing["$" + inner.id]) { throw new Error("Editing smart object reused an existing document; stopped to protect user files: " + path); }
         owned.push(inner);
-        log("info", "读取内嵌图层", "发现内嵌文字图层", {path: path, count: countText(inner)});
+        log("info", "Read Embedded Layers", "Found embedded text layers", {path: path, count: countText(inner)});
         var before = result.replacements;
-        walk(inner, inner, path + "/[内嵌]", visible, depth + 1, route + "/contents");
+        walk(inner, inner, path + "/[embedded]", visible, depth + 1, route + "/contents");
         closeOwned(inner, result.replacements > before);
         active(doc);
         independent.allLocked = wasLocked;
         item.status = "embedded_processed";
-        log("info", "智能对象", "内嵌对象处理完成", item);
+        log("info", "Smart Object", "Embedded smart object processed", item);
     }
 
     function walk(doc, container, prefix, parentVisible, depth, parentRoute) {
         var layers = [];
         var i;
-        // 智能对象操作会改变容器长度，先固定本次遍历的对象引用。
+        // Smart object operations mutate container.layers length; snapshot references before iterating.
         for (i = 0; i < container.layers.length; i++) { layers.push(container.layers[i]); }
         for (i = 0; i < layers.length; i++) {
             checkDeadline();
@@ -409,9 +409,9 @@
                 walk(doc, layer, path, visible, depth, route);
                 layer.allLocked = groupLocked;
             } else if (layer.kind === LayerKind.TEXT) {
-                timed("处理文字图层 " + path, function () { replaceText(doc, layer, path, visible, route); });
+                timed("Process Text Layer " + path, function () { replaceText(doc, layer, path, visible, route); });
             } else if (layer.kind === LayerKind.SMARTOBJECT) {
-                timed("处理智能对象 " + path, function () { processSmart(doc, layer, path, visible, depth, route); });
+                timed("Process Smart Object " + path, function () { processSmart(doc, layer, path, visible, depth, route); });
             }
         }
     }
@@ -428,7 +428,7 @@
 
     function sourceCopy() {
         var input = File(request.input);
-        if (!input.exists) { throw new Error("输入 PSD 不存在：" + input.fsName); }
+        if (!input.exists) { throw new Error("Input PSD does not exist: " + input.fsName); }
         var source = null;
         var reused = false;
         for (var i = 0; i < app.documents.length; i++) {
@@ -439,46 +439,46 @@
                     name = name.toLowerCase(); inputName = inputName.toLowerCase();
                 }
                 if (name === inputName) { source = app.documents[i]; reused = true; break; }
-            } catch (unsaved) { /* 未保存文档没有 fullName，继续查找。 */ }
+            } catch (unsaved) { /* Unsaved documents do not have a fullName; continue searching. */ }
         }
         if (source === null) { source = app.open(input); owned.push(source); }
         if (reused && !source.saved) {
-            throw new Error("输入 PSD 已在 Photoshop 中打开且存在未保存修改，请先保存或关闭该文档");
+            throw new Error("Input PSD is open in Photoshop with unsaved changes; please save or close it first");
         }
         active(source);
         var copy = source.duplicate("PicLingo-" + new Date().getTime(), false);
         owned.push(copy);
         if (!reused) { closeOwned(source, false); }
         active(copy);
-        log("info", "打开PSD", "已建立内存副本", {input: input.fsName, reused_open_document: reused,
+        log("info", "Open PSD", "Created in-memory working copy", {input: input.fsName, reused_open_document: reused,
             dimensions: [copy.width.as("px"), copy.height.as("px")]});
         return copy;
     }
 
     function translate() {
-        var doc = timed("打开PSD", sourceCopy);
+        var doc = timed("Open PSD", sourceCopy);
         result.dimensions = [Math.round(doc.width.as("px")), Math.round(doc.height.as("px"))];
-        log("info", "读取图层", "发现文字图层", {count: countText(doc), embedded_contents_counted_on_open: true});
-        timed("读取字体", function () {
+        log("info", "Read Layers", "Found text layers", {count: countText(doc), embedded_contents_counted_on_open: true});
+        timed("Read Fonts", function () {
             if (request.action === "inspect") { result.available_fonts = []; }
             for (var i = 0; i < app.fonts.length; i++) {
                 fontNames["$" + app.fonts[i].postScriptName] = true;
                 if (request.action === "inspect") { result.available_fonts.push(app.fonts[i].postScriptName); }
             }
-            log("info", "读取字体", "字体索引完成", {font_count: app.fonts.length});
+            log("info", "Read Fonts", "Font index built", {font_count: app.fonts.length});
         });
-        timed("遍历替换", function () { walk(doc, doc, "", true, 0); });
+        timed("Traverse and Replace", function () { walk(doc, doc, "", true, 0); });
         if (request.action === "inspect") { return; }
         result.unused_excel_rows = [];
         for (var i = 0; i < request.entries.length; i++) {
             if (!usedRows["$" + request.entries[i].row]) { result.unused_excel_rows.push(request.entries[i].row); }
         }
-        log("info", "匹配汇总", "图层处理结束", {text_layers: result.text_layers, replacements: result.replacements,
+        log("info", "Match Summary", "Layer processing finished", {text_layers: result.text_layers, replacements: result.replacements,
             unused_excel_rows: result.unused_excel_rows});
-        if (result.replacements === 0) { log("warning", "匹配汇总", "没有文字被替换，请检查图层状态及 Excel 匹配结果"); }
+        if (result.replacements === 0) { log("warning", "Match Summary", "No text layers were replaced; check layer statuses and Excel matching"); }
         var format = request.config.output.format;
         if (format === "psd") {
-            timed("导出PSD", function () {
+            timed("Export PSD", function () {
                 var options = new PhotoshopSaveOptions(); options.layers = true; options.embedColorProfile = true;
                 doc.convertProfile(request.config.output.color_profile, Intent.RELATIVECOLORIMETRIC, true, false);
                 result.color_profile = doc.colorProfileName;
@@ -487,9 +487,9 @@
             });
             return;
         }
-        timed("转换颜色", function () {
+        timed("Convert Color", function () {
             active(doc);
-            // PNG 为 RGB/8 位。仅在任务副本中合并渲染后转换，保留透明区域。
+            // PNG requires RGB 8-bit. Merge and convert only on the export copy to preserve transparency.
             doc = doc.duplicate("PicLingo-export-" + new Date().getTime(), true);
             owned.push(doc);
             active(doc);
@@ -497,11 +497,11 @@
             doc.convertProfile(request.config.output.color_profile, Intent.RELATIVECOLORIMETRIC, true, false);
             result.color_profile = doc.colorProfileName;
             if (doc.bitsPerChannel !== BitsPerChannelType.EIGHT) { doc.bitsPerChannel = BitsPerChannelType.EIGHT; }
-            log("info", "转换颜色", "已转换到输出配置", {profile: request.config.output.color_profile, bits: 8});
+            log("info", "Convert Color", "Converted to target color profile", {profile: request.config.output.color_profile, bits: 8});
         });
-        timed("导出" + format.toUpperCase(), function () {
+        timed("Export " + format.toUpperCase(), function () {
             var output = File(request.output);
-            if (output.exists) { throw new Error("临时输出已存在，拒绝覆盖：" + output.fsName); }
+            if (output.exists) { throw new Error("Staging output already exists; refusing to overwrite: " + output.fsName); }
             var options;
             if (format === "jpg") {
                 doc.flatten(); options = new JPEGSaveOptions();
@@ -511,22 +511,22 @@
                 options = new PNGSaveOptions(); options.interlaced = false; options.compression = 6;
             }
             doc.saveAs(output, options, true, Extension.LOWERCASE);
-            if (!output.exists || output.length === 0) { throw new Error("Photoshop 未生成有效输出"); }
+            if (!output.exists || output.length === 0) { throw new Error("Photoshop did not produce a valid output file"); }
             result.output = output.fsName;
-            log("info", "导出PNG", "临时 PNG 已保存", {path: output.fsName, bytes: output.length});
+            log("info", "Export " + format.toUpperCase(), "Staging " + format.toUpperCase() + " saved", {path: output.fsName, bytes: output.length});
         });
     }
 
     function fixture() {
         var folder = Folder(request.folder);
-        if (!folder.exists && !folder.create()) { throw new Error("无法创建样本目录"); }
+        if (!folder.exists && !folder.create()) { throw new Error("Failed to create sample directory"); }
         var strings = ["Summer Sale", "Save up to 50%", "Shop Now"];
         var keys = ["headline", "discount", "button"];
         var font = app.fonts[0].postScriptName;
         try { font = app.fonts.getByName("ArialMT").postScriptName; } catch (noArial) { }
         for (var count = 1; count <= 3; count += 2) {
-            timed("生成 " + count + " 层 PSD", function () {
-                var doc = app.documents.add(1200, 800, 72, "PicLingo 测试", NewDocumentMode.RGB, DocumentFill.WHITE);
+            timed("Generate " + count + "-layer PSD", function () {
+                var doc = app.documents.add(1200, 800, 72, "PicLingo Test", NewDocumentMode.RGB, DocumentFill.WHITE);
                 owned.push(doc);
                 for (var i = 0; i < count; i++) {
                     var layer = doc.artLayers.add();
@@ -539,63 +539,63 @@
                     var color = new SolidColor(); color.rgb.hexValue = "1D1D1F";
                     layer.textItem.color = color;
                 }
-                var output = File(folder.fsName + (count === 1 ? "/最小 测试 1层.psd" : "/多层 测试 3层.psd"));
-                if (output.exists) { throw new Error("样本已存在：" + output.fsName); }
+                var output = File(folder.fsName + (count === 1 ? "/minimal-test-1layer.psd" : "/multi-layer-test-3layers.psd"));
+                if (output.exists) { throw new Error("Fixture already exists: " + output.fsName); }
                 var options = new PhotoshopSaveOptions(); options.layers = true;
                 doc.saveAs(output, options, false, Extension.LOWERCASE);
                 closeOwned(doc, false);
-                log("info", "测试PSD", "样本已保存", {path: output.fsName, text_layers: count, font: font});
+                log("info", "Test PSD", "Fixture saved", {path: output.fsName, text_layers: count, font: font});
             });
         }
     }
 
-    // 驱动重发时拒绝再次执行，避免不确定失败触发重复变更。
-    if (startedFile.exists) { throw new Error("此任务已经进入脚本引擎，禁止重复执行，请检查既有结果"); }
+    // Refuse re-execution on driver replay so an uncertain failure never causes duplicate mutations.
+    if (startedFile.exists) { throw new Error("This task has already entered the scripting engine; refusing duplicate execution. Check existing results."); }
     write(startedFile, String(new Date().getTime()), "w");
     try {
         if (app.documents.length) { previousActive = app.activeDocument; }
-        log("info", "脚本环境", "Photoshop 脚本已启动", {version: app.version, os: $.os});
+        log("info", "Script Environment", "Photoshop script started", {version: app.version, os: $.os});
         var major = parseInt(app.version, 10);
         if (major !== request.config.photoshop.expected_major) {
-            log("warning", "版本检查", "当前 Photoshop 主版本与目标版本不同", {actual: app.version,
+            log("warning", "Version Check", "Current Photoshop major version differs from expected_major", {actual: app.version,
                 expected_major: request.config.photoshop.expected_major});
-            if (request.config.photoshop.strict_version) { throw new Error("Photoshop 主版本不符合配置"); }
+            if (request.config.photoshop.strict_version) { throw new Error("Photoshop major version does not match configuration"); }
         }
         app.displayDialogs = DialogModes.NO;
-        log("info", "对话框设置", "暂时禁用可抑制的脚本对话框，结束后恢复原设置", {
-            missing_fonts: "跳过并报告", color_mismatch: "由当前策略无交互打开，输出副本统一转 sRGB",
-            existing_modal: "脚本执行前已有的模态窗口由桥接层检测并有限重试"});
+        log("info", "Dialog Settings", "Temporarily suppressing script dialogs; will restore upon completion", {
+            missing_fonts: "skip and report", color_mismatch: "open non-interactively per current policy; convert export copy to sRGB",
+            existing_modal: "pre-existing modal dialogs are detected by the bridge with bounded retries"});
         if (request.action === "fixture") { fixture(); }
         else if (request.action === "translate" || request.action === "inspect") { translate(); }
-        else { throw new Error("未知脚本操作"); }
+        else { throw new Error("Unknown script action"); }
         result.ok = true;
     } catch (error) {
         result.failed_step = step;
         result.error = errorInfo(error);
-        log("error", step, "Photoshop 步骤失败", {error: result.error,
-            possible_causes: ["字体或文件不可用", "图层类型或文档模式不兼容", "Photoshop 忙碌", "颜色配置或导出失败"]});
+        log("error", step, "Photoshop step failed", {error: result.error,
+            possible_causes: ["Font or file unavailable", "Unsupported layer type or document color mode", "Photoshop is busy", "Color profile or export failed"]});
     } finally {
         for (var i = owned.length - 1; i >= 0; i--) {
             try { active(owned[i]); owned[i].close(SaveOptions.DONOTSAVECHANGES); }
             catch (closeError) {
                 result.ok = false;
-                result.failed_step = "清理副本";
+                result.failed_step = "Cleanup Copies";
                 result.error = errorInfo(closeError);
                 result.cleanup_error = errorInfo(closeError);
-                log("error", "清理副本", "关闭任务文档失败，请检查 Photoshop", {error: result.cleanup_error});
+                log("error", "Cleanup Copies", "Failed to close working document; please check Photoshop", {error: result.cleanup_error});
             }
         }
         try { if (previousActive !== null) { active(previousActive); } }
-        catch (activeError) { log("warning", "恢复活动文档", "未能恢复原活动文档", errorInfo(activeError)); }
+        catch (activeError) { log("warning", "Restore Active Document", "Failed to restore previous active document", errorInfo(activeError)); }
         try { app.displayDialogs = previousDialogs; }
         catch (dialogError) {
-            result.ok = false; result.failed_step = "恢复设置";
+            result.ok = false; result.failed_step = "Restore Settings";
             result.error = errorInfo(dialogError); result.settings_error = errorInfo(dialogError);
-            log("error", "恢复设置", "恢复 Photoshop 对话框设置失败", errorInfo(dialogError));
+            log("error", "Restore Settings", "Failed to restore Photoshop dialog settings", errorInfo(dialogError));
         }
         result.elapsed_ms = new Date().getTime() - startedAt;
         write(File(request.result_file), encode(result), "w");
-        log("info", "脚本结束", result.ok ? "成功" : "失败", {elapsed_ms: result.elapsed_ms});
+        log("info", "Script End", result.ok ? "Success" : "Failed", {elapsed_ms: result.elapsed_ms});
     }
     return "PICLINGO_RESULT " + (result.ok ? "OK " : "FAILED ") + request.result_file;
 }(PL_REQUEST));

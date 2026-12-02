@@ -1,5 +1,5 @@
 'use strict';
-// 新页面在独立作用域中运行，保持原图片翻译页面的事件与状态。
+// Run the PSD page in an isolated scope to preserve the existing image translation page's events and state.
 (() => {
   const api = window.piclingo;
   const $ = id => document.getElementById(id);
@@ -44,7 +44,7 @@
     catch (error) { status(error.message, true); }
     finally { state.busy = false; ready(); }
   }
-  function invalidate() { state.dirty = true; $('psd-match-summary').textContent = '设置已变更，请重新读取匹配'; ready(); }
+  function invalidate() { state.dirty = true; $('psd-match-summary').textContent = 'Settings changed; please reload matches'; ready(); }
   function files(values) {
     state.files = [...new Set([...state.files, ...values])];
     $('psd-files').replaceChildren();
@@ -59,7 +59,7 @@
       event.preventDefault(); event.stopImmediatePropagation();
       if (eventName === 'drop' && !state.busy) {
         const paths = [...event.dataTransfer.files].map(file => api.pathForFile(file)).filter(path => /\.psd$/i.test(path));
-        if (paths.length) files(paths); else status('请选择 PSD 文件', true);
+        if (paths.length) files(paths); else status('Please select PSD files', true);
       }
     }, true);
   }
@@ -68,7 +68,7 @@
     state.book = book;
     const previous = $('psd-sheet').value;
     $('psd-sheet').replaceChildren();
-    if (book.needs_sheet) { const option = new Option('选择工作表', ''); $('psd-sheet').append(option); }
+    if (book.needs_sheet) { const option = new Option('Select worksheet', ''); $('psd-sheet').append(option); }
     for (const name of book.sheets) $('psd-sheet').append(new Option(name, name));
     $('psd-sheet').value = book.worksheet || previous || '';
     $('psd-languages').replaceChildren();
@@ -76,9 +76,9 @@
       const label = document.createElement('label'); label.className = 'psd-check';
       const input = document.createElement('input'); input.type = 'checkbox'; input.value = language.code; input.checked = index === 0;
       input.addEventListener('change', ready);
-      label.append(input, document.createTextNode(language.name + (language.rtl ? ' · 实验' : ''))); $('psd-languages').append(label);
+      label.append(input, document.createTextNode(language.name + (language.rtl ? ' · Experimental' : ''))); $('psd-languages').append(label);
     }
-    $('psd-excel-warnings').textContent = book.needs_sheet ? '请选择工作表' : book.warnings.map(item => item.message + (item.row ? `（第 ${item.row} 行）` : '')).join('；');
+    $('psd-excel-warnings').textContent = book.needs_sheet ? 'Please select a worksheet' : book.warnings.map(item => item.message + (item.row ? ` (Row ${item.row})` : '')).join('; ');
     invalidate();
   }
   $('psd-excel-select').addEventListener('click', () => action(async () => {
@@ -96,17 +96,17 @@
     const mapping = state.preview.mapping;
     const table = $('psd-matches'); table.tHead.replaceChildren(); table.tBodies[0].replaceChildren();
     const header = document.createElement('tr');
-    for (const title of ['图层 / 原文', '匹配状态', ...state.book.languages.map(item => item.name)]) { const th = document.createElement('th'); th.textContent = title; header.append(th); }
+    for (const title of ['Layer / Source', 'Match Status', ...state.book.languages.map(item => item.name)]) { const th = document.createElement('th'); th.textContent = title; header.append(th); }
     table.tHead.append(header);
     let matched = 0;
     for (const item of mapping.layers) {
       if (item.row) matched++;
       const tr = document.createElement('tr');
       const origin = document.createElement('td'); origin.textContent = `${item.layer.path}\n${item.layer.original}`;
-      origin.title = `${item.file}\n字体 ${item.layer.fonts.names.join(', ')}\n字号 ${item.layer.font_size}\n组 ${item.layer.group}`;
+      origin.title = `${item.file}\nFont: ${item.layer.fonts.names.join(', ')}\nSize: ${item.layer.font_size}\nGroup: ${item.layer.group}`;
       const stateCell = document.createElement('td');
       if ($('psd-match').value === 'manual') {
-        const select = document.createElement('select'); select.className = 'psd-input'; select.append(new Option('未匹配', ''));
+        const select = document.createElement('select'); select.className = 'psd-input'; select.append(new Option('Unmatched', ''));
         for (const row of state.book.rows) select.append(new Option(`${row.row} · ${row.key || row.source}`, String(row.row)));
         select.value = item.row ? String(item.row.row) : '';
         select.addEventListener('change', () => {
@@ -115,48 +115,48 @@
           renderMatches(); ready();
         });
         stateCell.append(select);
-      } else { stateCell.textContent = item.row ? '✓ 已匹配' : '⚠ 未匹配'; }
+      } else { stateCell.textContent = item.row ? '✓ Matched' : '⚠ Unmatched'; }
       tr.append(origin, stateCell);
       for (const language of state.book.languages) { const cell = document.createElement('td'); cell.textContent = item.row?.translations[language.code] ?? '—'; tr.append(cell); }
       table.tBodies[0].append(tr);
     }
     const used = new Set(mapping.layers.filter(item => item.row).map(item => item.row.row));
-    $('psd-unused').textContent = state.book.rows.filter(row => !used.has(row.row)).map(row => `第 ${row.row} 行 · ${row.key || row.source}`).join('\n') || '无';
+    $('psd-unused').textContent = state.book.rows.filter(row => !used.has(row.row)).map(row => `Row ${row.row} · ${row.key || row.source}`).join('\n') || 'None';
     const failures = state.preview.documents.filter(document => !document.ok);
-    $('psd-match-summary').textContent = `已匹配 ${matched} · 未匹配 ${mapping.layers.length - matched} · PSD 失败 ${failures.length}` + (failures.length ? '\n' + failures.map(file => file.name + ' · ' + file.error).join('\n') : '');
-    $('psd-layer-tree').textContent = state.preview.documents.map(doc => doc.ok ? doc.name + '\n' + doc.tree.map(layer => `${layer.path} · ${layer.visible ? '可见' : '隐藏'} · ${layer.type}`).join('\n') : doc.name + ' · ' + doc.error).join('\n\n');
+    $('psd-match-summary').textContent = `Matched ${matched} · Unmatched ${mapping.layers.length - matched} · Failed PSDs ${failures.length}` + (failures.length ? '\n' + failures.map(file => file.name + ' · ' + file.error).join('\n') : '');
+    $('psd-layer-tree').textContent = state.preview.documents.map(doc => doc.ok ? doc.name + '\n' + doc.tree.map(layer => `${layer.path} · ${layer.visible ? 'Visible' : 'Hidden'} · ${layer.type}`).join('\n') : doc.name + ' · ' + doc.error).join('\n\n');
   }
   $('psd-preview').addEventListener('click', () => action(async () => {
-    if (!state.files.length || !state.excel) throw new Error('请先选择 PSD 并导入 Excel');
-    status('正在读取文字图层');
+    if (!state.files.length || !state.excel) throw new Error('Please select PSD files and import an Excel file first');
+    status('Reading text layers...');
     state.preview = await api.psdRun({ operation: 'preview', files: state.files, excel: state.excel, settings: settings(), manual: state.manual });
     state.book = state.preview.book;
-    if (!state.preview.mapping) throw new Error('请选择工作表');
-    state.dirty = false; renderMatches(); status('匹配读取完成');
+    if (!state.preview.mapping) throw new Error('Please select a worksheet');
+    state.dirty = false; renderMatches(); status('Match preview loaded');
   }));
   $('psd-export').addEventListener('click', () => action(async () => {
-    $('psd-progress').value = 0; $('psd-results').replaceChildren(); status('正在导出');
+    $('psd-progress').value = 0; $('psd-results').replaceChildren(); status('Exporting...');
     const report = await api.psdRun({ operation: 'export', files: state.files, excel: state.excel, settings: settings(),
       expected_hashes: Object.fromEntries(state.preview.documents.filter(document => document.ok).map(document => [document.path, document.source_sha256])),
       excel_sha256: state.book.sha256,
       manual: state.manual, languages: [...document.querySelectorAll('#psd-languages input:checked')].map(input => input.value),
       naming: $('psd-naming').value, output_dir: state.output });
     state.report = report;
-    status(`${report.cancelled ? '已停止' : '导出完成'} · 成功 ${report.success_count} · 失败 ${report.failure_count}`, report.failure_count > 0);
+    status(`${report.cancelled ? 'Stopped' : 'Export complete'} · Succeeded ${report.success_count} · Failed ${report.failure_count}`, report.failure_count > 0);
     for (const result of report.results) {
       const row = document.createElement('div'); row.className = 'model-row glass';
       const warnings = result.photoshop?.layers.filter(layer => layer.overflow?.possible || ['missing_font', 'missing_glyphs', 'unknown_coverage'].includes(layer.status)) || [];
       row.classList.toggle('psd-warning', !result.ok || warnings.length > 0);
-      row.textContent = `${result.ok ? '✓ 已导出' : '✕ 失败'} · ${result.language} · ${result.ok ? result.output : result.error}` + (warnings.length ? '\n' + warnings.map(layer => `${layer.path} · ${layer.overflow?.possible ? '⚠ 可能溢出' : '⚠ 字体跳过'}`).join('\n') : '');
+      row.textContent = `${result.ok ? '✓ Exported' : '✕ Failed'} · ${result.language} · ${result.ok ? result.output : result.error}` + (warnings.length ? '\n' + warnings.map(layer => `${layer.path} · ${layer.overflow?.possible ? '⚠ Possible overflow' : '⚠ Font skipped'}`).join('\n') : '');
       $('psd-results').append(row);
     }
     $('psd-open-output').disabled = false;
   }));
-  $('psd-stop').addEventListener('click', async () => { await api.psdStop(); status('将在当前项完成后停止'); });
-  $('psd-diagnose').addEventListener('click', () => action(async () => { await api.psdRun({ operation: 'diagnose', settings: settings() }); status('✓ Photoshop 调用通过'); }));
+  $('psd-stop').addEventListener('click', async () => { await api.psdStop(); status('Will stop after current item finishes'); });
+  $('psd-diagnose').addEventListener('click', () => action(async () => { await api.psdRun({ operation: 'diagnose', settings: settings() }); status('✓ Photoshop connection check passed'); }));
   $('psd-open-output').addEventListener('click', () => api.psdOpenOutput().catch(error => status(error.message, true)));
   $('psd-open-logs').addEventListener('click', () => api.psdOpenLogs().catch(error => status(error.message, true)));
-  $('psd-export-logs').addEventListener('click', () => action(async () => { const result = await api.exportLogs(); if (result) status('日志已导出 · ' + result.path); }));
+  $('psd-export-logs').addEventListener('click', () => action(async () => { const result = await api.exportLogs(); if (result) status('Logs exported · ' + result.path); }));
   api?.onPsdProgress?.(event => {
     if (event.event !== 'progress') return;
     if (event.total) { $('psd-progress').max = event.total; $('psd-progress').value = event.current; }
@@ -168,4 +168,3 @@
   }
   ready();
 })();
-

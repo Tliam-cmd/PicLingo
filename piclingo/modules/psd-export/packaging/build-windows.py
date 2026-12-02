@@ -30,7 +30,7 @@ for name in ['LICENSE.txt','THIRD-PARTY-NOTICES.md','dependencies.txt']:
 (destination/'assets').mkdir()
 shutil.copy2(work/'assets/app.ico',destination/'assets/app.ico')
 
-# 仅为本次复制的程序写入原有图标资源。
+# Embed the original application icon resources into the copied executable only.
 exe=destination/'PicLingo.exe'
 assert exe.resolve().is_relative_to(destination)
 raw=(work/'assets/app.ico').read_bytes()

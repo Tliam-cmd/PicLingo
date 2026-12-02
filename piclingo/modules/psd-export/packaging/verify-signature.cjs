@@ -9,9 +9,9 @@ module.exports = (publishers, file) => new Promise(resolve => {
   delete env.PSModulePath;
   execFile(powershell, ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,'-FilePathBase64',Buffer.from(file, 'utf8').toString('base64'),'-PublishersBase64',encoded],
     { windowsHide: true, shell: false, env, timeout: 60000, maxBuffer: 65536, encoding: 'utf8' }, (error, stdout) => {
-      if (error) return resolve('签名检查调用失败 ' + error.message);
-      try { const result = JSON.parse(stdout.replace(/^\uFEFF/, '').trim()); resolve(result.ok ? null : '签名检查失败 ' + result.message); }
-      catch { resolve('签名检查返回无效结果'); }
+      if (error) return resolve('Signature verification command failed: ' + error.message);
+      try { const result = JSON.parse(stdout.replace(/^\uFEFF/, '').trim()); resolve(result.ok ? null : 'Signature verification failed: ' + result.message); }
+      catch { resolve('Signature verification returned an invalid result'); }
     });
 });
 

@@ -25,13 +25,13 @@ contextBridge.exposeInMainWorld('piclingo', {
   deferUpdate: () => ipcRenderer.invoke('release:defer'),
   getUpdateState: () => ipcRenderer.invoke('release:state'),
   onUpdateState: callback => {
-    if (typeof callback !== 'function') throw new TypeError('回调必须为函数');
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const listener = (_event, value) => callback(value);
     ipcRenderer.on('release:state', listener);
     return () => ipcRenderer.removeListener('release:state', listener);
   },
   onPsdProgress: callback => {
-    if (typeof callback !== 'function') throw new TypeError('回调必须为函数');
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const listener = (_event, value) => callback(value);
     ipcRenderer.on('psd:progress', listener);
     return () => ipcRenderer.removeListener('psd:progress', listener);
@@ -51,19 +51,19 @@ contextBridge.exposeInMainWorld('piclingo', {
   saveImage: id => ipcRenderer.invoke('piclingo:save-image', id),
   exportImages: ids => ipcRenderer.invoke('piclingo:export-images', ids),
   onProgress: callback => {
-    if (typeof callback !== 'function') throw new TypeError('回调必须为函数');
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const listener = (_event, text) => callback(String(text));
     ipcRenderer.on('piclingo:progress', listener);
     return () => ipcRenderer.removeListener('piclingo:progress', listener);
   },
   onMaximizedChanged: callback => {
-    if (typeof callback !== 'function') throw new TypeError('回调必须为函数');
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const listener = (_event, value) => callback(Boolean(value));
     ipcRenderer.on('piclingo:window-maximized', listener);
     return () => ipcRenderer.removeListener('piclingo:window-maximized', listener);
   },
   onAppearanceChanged: callback => {
-    if (typeof callback !== 'function') throw new TypeError('回调必须为函数');
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
     const listener = (_event, appearance) => callback(appearance);
     ipcRenderer.on('piclingo:appearance-changed', listener);
     return () => ipcRenderer.removeListener('piclingo:appearance-changed', listener);

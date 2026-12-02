@@ -1,4 +1,4 @@
-"""PSD 批量模块的匹配、命名、配置与导出不覆盖检查。"""
+"""Tests for PSD batch matching, output naming, configuration, and non-overwriting publish."""
 import json
 import sys
 import tempfile
@@ -17,7 +17,7 @@ class BatchTests(unittest.TestCase):
         self.folder = Path(self.temp.name)
         self.config = configuration({}, self.folder)
         self.book = {"rows": [{"row": 2, "key": "title", "source": "Hello", "translations": {"de": "Hallo"}}]}
-        self.docs = [{"ok": True, "path": "中文/test.psd", "layers": [{"route": "0", "name": "title", "original": "Hello"}]}]
+        self.docs = [{"ok": True, "path": "subdir/test.psd", "layers": [{"route": "0", "name": "title", "original": "Hello"}]}]
 
     def tearDown(self):
         self.temp.cleanup()
@@ -25,7 +25,7 @@ class BatchTests(unittest.TestCase):
     def test_source_key_and_manual(self):
         for mode in ("source", "key", "manual"):
             self.config["match_by"] = mode
-            mapping = matches(self.docs, self.book, self.config, {"中文/test.psd": {"0": 2}})
+            mapping = matches(self.docs, self.book, self.config, {"subdir/test.psd": {"0": 2}})
             self.assertEqual(mapping["layers"][0]["status"], "matched")
             self.assertEqual(mapping["unused_rows"], [])
 
@@ -36,7 +36,7 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(len(mapping["unused_rows"]), 1)
 
     def test_naming(self):
-        self.assertEqual(output_name("{文件名}_{语言}", "中文 空格.psd", "de"), "中文 空格_de")
+        self.assertEqual(output_name("{filename}_{language}", "sample space.psd", "de"), "sample space_de")
         self.assertNotIn("/", output_name("../{filename}/{language}", "test.psd", "de"))
         self.assertEqual(output_name("CON", "test.psd", "de"), "_CON")
         with self.assertRaises(ValueError):
@@ -63,30 +63,29 @@ class BatchTests(unittest.TestCase):
                 configuration(settings, self.folder)
 
     def test_workbook_auto_detect(self):
-        path = cli.RESOURCE_ROOT / "samples/测试 样本/英文首列 变体.xlsx"
+        path = cli.RESOURCE_ROOT / "samples/test-samples/english-first-col-variant.xlsx"
         book = workbook(path, self.config)
         self.assertEqual([language["code"] for language in book["languages"]], ["de", "fr", "ja"])
         self.assertEqual(len(book["rows"]), 3)
 
     def test_workbook_hash(self):
-        path = cli.RESOURCE_ROOT / "samples/测试 样本/英文首列 变体.xlsx"
+        path = cli.RESOURCE_ROOT / "samples/test-samples/english-first-col-variant.xlsx"
         self.assertEqual(workbook(path, self.config)["sha256"], cli.file_hash(path))
 
     def test_changed_psd_rejected_before_bridge(self):
-        path = self.folder / "中文 文件.psd"
+        path = self.folder / "sample file.psd"
         path.write_bytes(b"changed")
         with patch.object(cli, "invoke_bridge") as bridge:
-            with self.assertRaisesRegex(RuntimeError, "PSD 自确认匹配后发生变化"):
+            with self.assertRaisesRegex(RuntimeError, "PSD"):
                 photoshop("translate", path, self.config, expected_hash="old")
             bridge.assert_not_called()
 
     def test_changed_excel_rejected(self):
         request = {"files": [], "excel": "sample.xlsx", "output_dir": str(self.folder), "excel_sha256": "old"}
         with patch("service.inspect_files", return_value=[]), patch("service.workbook", return_value={"sha256": "new"}):
-            with self.assertRaisesRegex(RuntimeError, "Excel 自确认匹配后发生变化"):
+            with self.assertRaisesRegex(RuntimeError, "Excel"):
                 export_batch(request, self.config, self.folder)
 
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
-

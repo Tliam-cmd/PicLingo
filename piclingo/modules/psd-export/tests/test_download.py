@@ -1,4 +1,4 @@
-"""隔离原 worker 的下载函数，验证重定向和模型摘要边界。"""
+"""Isolated tests for the worker download helper, verifying redirect and model digest boundaries."""
 import ast
 import hashlib
 import sys
@@ -58,4 +58,3 @@ class DownloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SHA256"):
             self.run_download([Response()])
         self.assertEqual(self.installed, [])
-

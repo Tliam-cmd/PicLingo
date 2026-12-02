@@ -16,7 +16,7 @@ class Backend {
   get busy() { return [...this.pending.values()].some(item => ['translate', 'render', 'install'].includes(item.method)); }
   start() {
     if (this.child) return;
-    if (!fs.existsSync(this.workerPath)) throw new Error('本地翻译引擎缺失，请重新安装程序。');
+    if (!fs.existsSync(this.workerPath)) throw new Error('Local translation engine is missing. Please reinstall the application.');
     const child = spawn(this.workerPath, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, ...this.env, QT_QPA_PLATFORM: 'offscreen', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
     this.child = child;
     readline.createInterface({ input: child.stdout }).on('line', line => {
@@ -31,7 +31,7 @@ class Backend {
     const failed = error => {
       if (this.child !== child) return;
       this.child = null;
-      for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error(error?.message || '本地处理服务已停止，请重新翻译图片。')); }
+      for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error(error?.message || 'Local processing service stopped. Please translate the image again.')); }
       this.pending.clear(); this.documents.clear();
     };
     child.on('error', failed); child.on('exit', () => failed());
@@ -41,31 +41,31 @@ class Backend {
     this.start();
     return new Promise((resolve, reject) => {
       const id = ++this.counter;
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('处理超时，请稍后重试。')); this.child?.kill(); }, method === 'install' ? 900000 : 300000);
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('Processing timed out. Please try again later.')); this.child?.kill(); }, method === 'install' ? 900000 : 300000);
       this.pending.set(id, { resolve, reject, timer, method });
       this.child.stdin.write(JSON.stringify({ id, method, params }) + '\n');
     });
   }
   language(value) {
-    if (typeof value !== 'string' || !/^[a-z]{2,4}$/.test(value)) throw new Error('语言参数无效');
+    if (typeof value !== 'string' || !/^[a-z]{2,4}$/.test(value)) throw new Error('Invalid language parameter');
     return value;
   }
   record(docId) {
-    if (typeof docId !== 'string' || !this.documents.has(docId)) throw new Error('处理结果已失效，请重新翻译图片。');
+    if (typeof docId !== 'string' || !this.documents.has(docId)) throw new Error('Translation result has expired. Please translate the image again.');
     return this.documents.get(docId);
   }
   result(result, record) {
-    if (!result || !/^[a-f0-9]{32}$/.test(result.docId) || !Array.isArray(result.blocks) || result.blocks.length > 10000) throw new Error('本地引擎返回了无效结果');
+    if (!result || !/^[a-f0-9]{32}$/.test(result.docId) || !Array.isArray(result.blocks) || result.blocks.length > 10000) throw new Error('Local engine returned an invalid result');
     const output = path.resolve(result.path);
-    if (path.dirname(output) !== record.directory) throw new Error('处理结果超出了工作目录');
+    if (path.dirname(output) !== record.directory) throw new Error('Output file escaped the working directory');
     record.path = output; record.blocks = result.blocks; record.warnings = result.warnings;
     this.documents.set(result.docId, record);
     return { docId: result.docId, pngBytes: fs.readFileSync(output), blocks: result.blocks, warnings: result.warnings };
   }
   async translate(request) {
-    if (!request || !['zh', 'en', 'auto'].includes(request.source)) throw new Error('当前仅支持识别中英文原图');
+    if (!request || !['zh', 'en', 'auto'].includes(request.source)) throw new Error('Only Chinese and English source images are currently supported');
     const target = this.language(request.target);
-    if (!(request.bytes instanceof Uint8Array) || !request.bytes.length || request.bytes.length > 20 * 1024 * 1024) throw new Error('图片数据无效或超过 20MB');
+    if (!(request.bytes instanceof Uint8Array) || !request.bytes.length || request.bytes.length > 20 * 1024 * 1024) throw new Error('Image data is invalid or exceeds 20 MB');
     const directory = await fsp.mkdtemp(path.join(this.session, 'image-'));
     const input = path.join(directory, 'input.png');
     await fsp.writeFile(input, request.bytes);
@@ -75,12 +75,12 @@ class Backend {
   }
   async render(request) {
     const record = this.record(request?.docId);
-    if (!Array.isArray(request.edits) || request.edits.length !== record.blocks.length) throw new Error('译文数量不匹配');
+    if (!Array.isArray(request.edits) || request.edits.length !== record.blocks.length) throw new Error('Translation count mismatch');
     let total = 0;
     const edits = request.edits.map(edit => {
-      if (!edit || typeof edit.translated !== 'string' || edit.translated.length > 10000) throw new Error('译文过长或格式不正确');
+      if (!edit || typeof edit.translated !== 'string' || edit.translated.length > 10000) throw new Error('Translation text is too long or invalid');
       total += edit.translated.length;
-      if (total > 2 * 1024 * 1024) throw new Error('本次译文总量过大');
+      if (total > 2 * 1024 * 1024) throw new Error('Total translation text size is too large');
       return { translated: edit.translated, enabled: edit.enabled !== false };
     });
     const result = await this.request('render', { docId: request.docId, edits });
@@ -89,13 +89,13 @@ class Backend {
   models() { return this.request('models'); }
   install(target) { return this.request('install', { target: this.language(target) }); }
   async release(docIds) {
-    if (!Array.isArray(docIds) || docIds.length > 1000) throw new Error('无效的结果列表');
+    if (!Array.isArray(docIds) || docIds.length > 1000) throw new Error('Invalid document list');
     const known = docIds.filter(id => this.documents.has(id));
     for (const id of known) this.documents.delete(id);
     if (this.child && known.length) await this.request('release', { docIds: known });
   }
   async exportDirectory(docIds, folder) {
-    if (!Array.isArray(docIds) || !docIds.length || docIds.length > 1000) throw new Error('请选择已翻译的图片');
+    if (!Array.isArray(docIds) || !docIds.length || docIds.length > 1000) throw new Error('Please select translated images');
     const outputs = [];
     for (const id of docIds) {
       const record = this.record(id);

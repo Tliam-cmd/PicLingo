@@ -1,91 +1,74 @@
 {
-  "_mac_validation": "【待 Mac 实机验证】",
+  "_mac_validation": "[Pending macOS hardware verification]",
   "worksheet": null,
   "header_row": 1,
   "match_by": "source",
   "key_headers": [
     "Key",
-    "键",
-    "图层名",
     "layer",
     "layer_name",
+    "layer name",
     "id"
   ],
   "source_headers": [
-    "原文",
-    "英文原文",
     "source",
     "source text",
+    "original",
+    "original text",
     "English source"
   ],
   "source_language": "en",
   "language_aliases": {
     "en": [
       "EN",
-      "English",
-      "英文",
-      "英语",
-      "英语原文"
+      "English"
     ],
     "de": [
       "DE",
       "German",
-      "Deutsch",
-      "德语",
-      "德文"
+      "Deutsch"
     ],
     "fr": [
       "FR",
       "French",
-      "Français",
-      "法语",
-      "法文"
+      "Français"
     ],
     "ja": [
       "JA",
-      "Japanese",
-      "日本語",
-      "日语",
-      "日文"
+      "Japanese"
     ],
     "ko": [
       "KO",
-      "Korean",
-      "한국어",
-      "韩语",
-      "韩文"
+      "Korean"
     ],
     "zh-CN": [
       "zh",
       "zh_cn",
-      "简体中文",
-      "中文"
+      "Simplified Chinese",
+      "Chinese"
     ],
     "es": [
       "ES",
       "Spanish",
-      "Español",
-      "西班牙语"
+      "Español"
     ],
     "ar": [
       "AR",
-      "Arabic",
-      "阿拉伯语"
+      "Arabic"
     ],
     "he": [
       "HE",
-      "Hebrew",
-      "希伯来语"
+      "Hebrew"
     ]
   },
   "language_names": {
-    "en": "英语",
-    "de": "德语",
-    "fr": "法语",
-    "ja": "日语",
-    "ko": "韩语",
-    "ar": "阿拉伯语",
-    "he": "希伯来语"
+    "en": "English",
+    "de": "German",
+    "fr": "French",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "ar": "Arabic",
+    "he": "Hebrew"
   },
   "text_normalization": {
     "trim": true,

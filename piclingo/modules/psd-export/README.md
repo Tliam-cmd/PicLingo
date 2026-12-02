@@ -1,61 +1,61 @@
-# PSD 出图 · 1.3.0
+# PSD Export - 1.3.0
 
-1.3.0 完成桌面请求授权、日志保存边界、更新签名策略及 NSIS 迁移。当前安全、构建、发布与限制见项目 `outputs/PicLingo-1.3.0-更新与安全加固说明.md` 和同版验证报告。完整构建使用 `packaging/build-all-windows.ps1` 或 `packaging/build-mac.py`。
+Version 1.3.0 completed desktop request authorization, log-saving boundaries, update signing policy, and the NSIS migration. See `outputs/PicLingo-1.3.0-Update-and-Security.md` and the corresponding verification report (`outputs/PicLingo-1.3.0-Verification-Report.md`) for current security, build, release, and limitation details. Run `packaging/build-all-windows.ps1` or `packaging/build-mac.py` for full builds.
 
-以下 1.2.0 与阶段 1 内容保留为历史说明。
+The 1.2.0 and Stage 1 sections below are retained as historical documentation.
 
-## 当前版本
+## Current Version
 
-1.2.0 增加独立 PSD 桌面入口、文字层与 Excel 匹配、批量多语言导出、字体回退、溢出检查、PNG/JPG/PSD 和实验性 RTL。原有图片翻译引擎保持原文件与处理算法。
+Version 1.2.0 added a dedicated desktop PSD entry point, text-layer and Excel matching, batch multilingual export, font fallback, overflow checks, PNG/JPG/PSD export, and experimental RTL support. The original image translation engine retains its original files and processing algorithms.
 
-完整使用、构建、发布与验收状态参见项目 `outputs/` 下的 `PicLingo-1.2.0-使用说明.md`、`PicLingo-1.2.0-开发与发布.md` 和 `PicLingo-1.2.0-验证报告.md`。本目录 `阶段1-完整代码.md` 和 `阶段1-验证报告.md` 为阶段 1 交付记录。
+For complete usage, build, release, and acceptance status, see `PicLingo-1.2.0-User-Guide.md`, `PicLingo-1.2.0-Dev-and-Release.md`, and `PicLingo-1.2.0-Verification-Report.md` under `outputs/`. Stage 1 delivery records (full source archive and verification report) are kept as historical reference.
 
-Windows 实际 Photoshop 验证版本为 2020 21.2.12。PS 2024 及 Mac Photoshop 的精确兼容性需要客户设备验收。Mac 双架构构建与原有图片工作流的实际云端结果见当前验证报告。
+The Photoshop version actually verified on Windows is Photoshop 2020 (21.2.12). Exact compatibility with Photoshop 2024 and macOS Photoshop requires verification on customer hardware. See the verification report for actual cloud results of the dual-architecture macOS builds and the legacy image workflow.
 
-桌面版用户配置位于用户数据目录的 `psd/config.json`，初始为 `{}`。页面设置优先，其他字段与本目录默认 `config.json` 合并。Mac 应用路径、语言别名、字体、超时及深度等均可配置。确认匹配后的 PSD 与 Excel 摘要在导出前再次校验。
+Desktop user configuration is stored at `psd/config.json` inside the user data directory and starts as `{}`. Page settings take precedence; other fields merge with the default `config.json` in this directory. macOS application path, language aliases, fonts, timeouts, and nesting depth are all configurable. After matching is confirmed, PSD and Excel digests are re-verified before export.
 
-发生超时或异常退出时，先检查 Photoshop、任务日志与 `runs/RECOVERY_REQUIRED.json`。确认 Photoshop 已结束脚本后，将恢复标记改名归档，再运行诊断。保留对应任务文件夹，方便排查。
+If a timeout or unexpected exit occurs, inspect Photoshop, the job logs, and `runs/RECOVERY_REQUIRED.json` first. Once you confirm Photoshop has finished running the script, rename and archive the recovery marker, then run diagnostics. Keep the corresponding run folder for troubleshooting.
 
-## 阶段 1 历史交付记录
+## Stage 1 Historical Delivery Record
 
-独立的命令行模块，输入一个 PSD、一份 XLSX、一个目标语言，输出原尺寸 PNG，使用本机 Photoshop 原生渲染。
+A standalone CLI module that takes a PSD file, an XLSX workbook, and a target language, and exports an original-size PNG using native local Photoshop rendering.
 
-本阶段新增文件全部位于 `modules/psd-export/`。现有应用源码、界面、样式及安装包保持原样。蒙层默认 94% 的改动安排在阶段 3。
+All files added in this stage reside under `modules/psd-export/`. Existing application source code, UI, stylesheets, and installers remained untouched. The default 94% overlay change was scheduled for Stage 3.
 
-Windows 实机环境为 Windows 11 25H2，系统构建 26200，已安装 Photoshop 2020 21.2.12。Photoshop 2024 25.x 尚待实测。Mac 适配、自测脚本和诊断均标注待实机验证。
+The physical Windows environment was Windows 11 25H2 (build 26200) with Photoshop 2020 (21.2.12) installed. Photoshop 2024 (25.x) remains pending physical testing. macOS adaptation, self-test scripts, and diagnostics are all marked as pending physical macOS verification.
 
-## 文件结构
+## Directory Structure
 
 ```text
 psd-export/
-├─ cli.py                       命令行、隔离任务、日志与超时
-├─ excel_map.py                 Excel 识别与词条匹配
-├─ config.json                  默认配置
-├─ requirements.txt             固定依赖版本
-├─ adapters/
-│  ├─ windows.ps1               Windows COM 调用，UTF-8 BOM
-│  └─ macos.applescript         【待 Mac 实机验证】Apple Events 调用
-├─ photoshop/
-│  └─ shared.jsx                共用 ES3 业务脚本，Mac 待实测
-├─ diagnose-mac.command          【待 Mac 实机验证】独立诊断
-├─ selftest-mac.command          【待 Mac 实机验证】最小链路自测
-├─ MAC自测.md                    十分钟自测与反馈表
-├─ samples/
-│  ├─ make_excel.py             生成三种 Excel 模板
-│  └─ 测试 样本/                一层/三层 PSD、Excel、已生成 PNG
-├─ dependencies/                离线 Python 通用轮子
-├─ tests/
-│  ├─ test_core.py              Excel 与基础验证
-│  ├─ windows_acceptance.py     Photoshop 实机验收
-│  └─ legacy-baseline.json      旧源码哈希基线
-├─ runs/                        每次任务独立日志与报告
-├─ 阶段1-完整代码.md             文件结构及逐个文件的完整源码
-└─ 阶段1-验证报告.md             实际验证结果与未验收项
+|- cli.py                       CLI entry point, isolated jobs, logging, and timeouts
+|- excel_map.py                 Excel detection and entry matching
+|- config.json                  Default configuration
+|- requirements.txt             Pinned dependency versions
+|- adapters/
+|  |- windows.ps1               Windows COM bridge (UTF-8 with BOM)
+|  `- macos.applescript         [Pending macOS verification] Apple Events bridge
+|- photoshop/
+|  `- shared.jsx                Shared ES3 business script (macOS verification pending)
+|- diagnose-mac.command         [Pending macOS verification] Standalone diagnostics
+|- selftest-mac.command         [Pending macOS verification] Minimal pipeline self-test
+|- MAC-selftest.md              10-minute macOS self-test and feedback form
+|- samples/
+|  |- make_excel.py             Generates three Excel template variants
+|  `- test-samples/             1-layer/3-layer PSDs, Excel files, generated PNGs
+|- dependencies/                Offline universal Python wheels
+|- tests/
+|  |- test_core.py              Excel and core validation tests
+|  |- windows_acceptance.py     Physical Photoshop acceptance tests on Windows
+|  `- legacy-baseline.json      Legacy source hash baseline
+|- runs/                        Per-job isolated logs and reports
+|- stage1-full-code.md          Historical Stage 1 file tree and full source listing
+`- stage1-verification.md       Historical Stage 1 verification results and open items
 ```
 
-## Windows 安装依赖
+## Windows Dependency Setup
 
-需要 Python 3.10+ 和已授权、可交互运行的 Photoshop。在 PowerShell 进入本模块目录后执行下列命令。本机开发环境已准备好 `.venv`，可直接使用。
+Requires Python 3.10+ and a licensed, interactively runnable installation of Photoshop. Open PowerShell in this module directory and run the following commands. A `.venv` environment is already prepared on the local development machine and can be used directly.
 
 ```powershell
 python -m venv .venv
@@ -63,177 +63,176 @@ python -m venv .venv
 & .\.venv\Scripts\python.exe .\cli.py --diagnose
 ```
 
-没有安装 Photoshop 时，请通过 Adobe Creative Cloud 安装并登录 Photoshop 2024，先手动启动一次并完成首次运行设置，再执行诊断。只有其他 Photoshop 版本时，可先做兼容性预检，日志会记录版本差异。要将验收限定到 25.x，请设置 `photoshop.strict_version=true`。
+If Photoshop is not installed, install and sign in to Photoshop 2024 via Adobe Creative Cloud, launch it manually once to finish first-run setup, and then run diagnostics. If only another Photoshop version is available, you can run a compatibility pre-check first; version differences are recorded in the log. To restrict acceptance strictly to 25.x, set `photoshop.strict_version=true`.
 
-多个版本并存时，默认 COM 注册可能指向其他版本。诊断会输出实际版本，可在配置中指定已注册的 `windows_progid`。单纯安装本模块无法提供 Photoshop 渲染能力。
+When multiple versions coexist, the default COM registration may point to a different version. Diagnostics print the actual version detected, and you can specify a registered `windows_progid` in config. Installing this module alone does not provide Photoshop rendering capabilities.
 
-## 一条命令出图
+## Single-Command Export
 
-以下命令从本模块目录执行。`--out` 指向尚不存在的文件，父目录会自动创建。
-
-```powershell
-& .\.venv\Scripts\python.exe .\cli.py --psd '.\samples\测试 样本\最小 测试 1层.psd' --excel '.\samples\测试 样本\翻译 模板.xlsx' --lang de --out '.\results\最小 测试_de.png'
-```
-
-先核对单层，再执行三层。
+Run the following commands from this module directory. `--out` must point to a file that does not yet exist; parent directories are created automatically.
 
 ```powershell
-& .\.venv\Scripts\python.exe .\cli.py --psd '.\samples\测试 样本\多层 测试 3层.psd' --excel '.\samples\测试 样本\英文首列 变体.xlsx' --lang de --out '.\results\多层 测试_de.png'
+& .\.venv\Scripts\python.exe .\cli.py --psd '.\samples\test-samples\minimal-test-1layer.psd' --excel '.\samples\test-samples\translation-template.xlsx' --lang de --out '.\results\minimal-test_de.png'
 ```
 
-## Mac 使用
+Verify the single-layer sample first, then run the 3-layer sample:
 
-【待 Mac 实机验证】阅读 `MAC自测.md`。调用层使用 `/usr/bin/osascript`，通过 AppleScript 向指定应用发送 JavaScript 文本，再用 `$.evalFile(File(...))` 加载同一份 ExtendScript。这样可避免混用 HFS 文件路径及 POSIX 文件别名。
+```powershell
+& .\.venv\Scripts\python.exe .\cli.py --psd '.\samples\test-samples\multi-layer-test-3layers.psd' --excel '.\samples\test-samples\english-first-col-variant.xlsx' --lang de --out '.\results\multi-layer-test_de.png'
+```
+
+## macOS Usage
+
+[Pending physical macOS verification] Read `MAC-selftest.md`. The invocation layer uses `/usr/bin/osascript` to send JavaScript source text to the target application via AppleScript, then loads the shared ExtendScript file using `$.evalFile(File(...))`. This avoids mixing HFS file paths and POSIX file aliases.
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install --no-index --find-links dependencies -r requirements.txt
-.venv/bin/python cli.py --psd 'samples/测试 样本/最小 测试 1层.psd' --excel 'samples/测试 样本/翻译 模板.xlsx' --lang de --out 'results/最小 测试_de.png'
+.venv/bin/python cli.py --psd 'samples/test-samples/minimal-test-1layer.psd' --excel 'samples/test-samples/translation-template.xlsx' --lang de --out 'results/minimal-test_de.png'
 ```
 
-## 制作测试文件
+## Creating Test Fixtures
 
-交付包已带可编辑 PSD 与对应 Excel。若需重新生成，请使用新目录避免覆盖。
+The delivery package includes editable PSDs and matching Excel files. To regenerate them, output to a new directory to avoid overwriting existing samples.
 
 ```powershell
-& .\.venv\Scripts\python.exe .\samples\make_excel.py --out-dir '.\samples\新 测试目录'
-& .\.venv\Scripts\python.exe .\cli.py --make-fixture '.\samples\新 测试目录'
+& .\.venv\Scripts\python.exe .\samples\make_excel.py --out-dir '.\samples\new-test-dir'
+& .\.venv\Scripts\python.exe .\cli.py --make-fixture '.\samples\new-test-dir'
 ```
 
-PSD 由 Photoshop 创建，分别含一个和三个英文文字图层，图层名为 `headline`、`discount`、`button`。尺寸 1200 × 800，默认 ArialMT，未安装时使用 Photoshop 可用字体。Excel 与文字内容一一对应。
+The PSDs are generated by Photoshop with 1 and 3 English text layers respectively, named `headline`, `discount`, and `button`. Dimensions are 1200 x 800, using `ArialMT` by default (falling back to an available Photoshop font if missing). The Excel rows match the layer texts one-to-one.
 
-手工制作时，也可新建 RGB 文档，添加上述图层，文字分别填写 `Summer Sale`、`Save up to 50%`、`Shop Now`，保存为可编辑 PSD。样本目录和文件名含中文及空格，适合路径验证。
+You can also create fixtures manually by making an RGB document, adding those layers with the texts `Summer Sale`, `Save up to 50%`, and `Shop Now`, and saving as an editable PSD. Testing with non-ASCII characters and spaces in directory/file names is useful for path validation.
 
-## Excel 自动识别规则
+## Excel Auto-Detection Rules
 
-1. 表头默认在第 1 行，可配置 `header_row`。只有一个工作表时自动选用，多个工作表必须配置 `worksheet`，避免选择歧义。
-2. 语言表头去除首尾空格、忽略大小写、将下划线归一化为连字符，按 `language_aliases` 识别。`en / EN / English / 英文` 均映射到 `en`。
-3. 未配置的表头仅在符合两字母语言码或带地区代码时被当作语言列，例如 `it`、`pt-BR`。备注等列忽略。
-4. `Key`、`图层名` 等表头按 `key_headers` 识别。`原文`、`英文原文` 等按 `source_headers` 识别，否则使用识别为源语言的列。
-5. 无 Key、无已知原文列时，将未知首列作为原文并警告。首列已识别为其他语言时拒绝推断。
-6. 多列映射到同一种语言、同时存在原文列和源语言列时明确报错。
-7. 默认按英文原文匹配，去除首尾空格、统一换行、区分大小写。可切换 `match_by=key`，图层名对应 Key。
-8. 重复 Key 或重复原文默认保留第一条并警告。重复判断使用相同的文本归一化规则。
-9. 空译文保留原文并警告。无匹配图层保留原文并写入报告。Excel 公式和错误值要求先粘贴为纯文本。
+1. Headers default to row 1 and can be configured via `header_row`. A workbook with a single sheet is selected automatically; multi-sheet workbooks require setting `worksheet` to avoid ambiguity.
+2. Language headers are trimmed, matched case-insensitively, have underscores normalized to hyphens, and are resolved via `language_aliases` (for example, `en`, `EN`, `English`, and configured localized aliases all map to `en`).
+3. Unconfigured headers are treated as language columns only if they match a two-letter language code or a code with region tag (e.g., `it`, `pt-BR`). Notes and other columns are ignored.
+4. `Key` and configured layer-name header aliases are recognized via `key_headers`. Configured source-text header aliases are recognized via `source_headers`; otherwise the column resolved as the source language is used.
+5. If neither a Key column nor a known source column exists, an unrecognized first column is treated as source text with a warning. Inference is rejected if the first column is already recognized as another language.
+6. Explicit errors are raised when multiple columns map to the same language, or when both a dedicated source header column and a source-language column exist simultaneously.
+7. By default, matching uses English source text with trimmed leading/trailing whitespace, normalized line endings, and case sensitivity. Switching to `match_by=key` matches layer names against the `Key` column.
+8. Duplicate keys or duplicate source entries keep the first entry and emit a warning by default. Duplicate detection uses the same text normalization rules.
+9. Empty translations retain the source text and emit a warning. Unmatched layers retain the source text and are recorded in the report. Excel formulas and error values must be pasted as plain values beforehand.
 
-`run.jsonl` 会记录表名、原始表头、语言与列号映射、匹配方式、重复及空值警告、每个匹配行号和替换文案。
+`run.jsonl` records the worksheet name, raw headers, language-to-column mapping, matching mode, duplicate and empty-value warnings, matched row numbers, and replacement strings.
 
-## 配置选项与默认值
+## Configuration Options and Defaults
 
-编辑 `config.json` 或复制后通过 `--config 文件路径` 使用。未知枚举或阶段 1 尚未实现的执行选项会明确报错。
+Edit `config.json` or copy it and pass `--config <path>`. Unknown enum values or options not yet implemented in Stage 1 raise explicit errors.
 
-| 配置项 | 默认值 | 本阶段行为 |
+| Option | Default | Stage 1 Behavior |
 |---|---|---|
-| hidden_layers | skip | 隐藏图层及隐藏组内文字跳过，可设 include |
-| smart_objects.embedded | process | 处理内嵌 PSD/PSB 的文字，可设 skip |
-| smart_objects.linked | report | 链接对象保留并记录未处理 |
-| smart_objects.max_depth | 5 | 超限保留对象并报告 |
-| duplicates | first_warn | 第一条有效词条优先，可设 error |
-| empty_translation | keep_warn | 保留原文，可设 error |
-| unmatched | keep_report | 保留原文，可设 error |
-| missing_font | skip_report | 输出缺失字体 PostScript 名并跳过，可设 error |
-| output.format | png | 当前仅实现 PNG，JPG/PSD 在阶段 2 |
-| output.size | original | 保持原尺寸 |
-| output.color_profile | sRGB IEC61966-2.1 | 在渲染副本转换颜色，输出 RGB/8 位 |
-| output.jpg_quality | 90 | 已预留，阶段 2 的 JPG 导出使用 |
-| output.overwrite | false | 禁止覆盖已存在的输出 |
-| overflow.strategy | warn | 已预留，可靠检测与标红在阶段 2 |
-| overflow.minimum_font_size | 8 | 已预留，阶段 2 使用 |
-| font_fallbacks | 空映射 | 已预留，阶段 2 使用 |
-| rtl_enabled | false | 当前阶段拒绝 RTL 出图，等待需求确认 |
-| language_aliases / language_names | 配置内映射 | 可扩展代码、表头别名及语言中文名 |
-| photoshop.expected_major | 25 | 记录版本差异 |
-| photoshop.strict_version | false | 可设 true，仅允许目标主版本 |
-| photoshop.busy_retries | 3 | 最多初次调用加 3 次重试 |
-| photoshop.retry_delay_seconds | 2 | 忙碌重试间隔 |
-| photoshop.probe_timeout_seconds | 30 | 单次探测的调用进程总期限 |
-| photoshop.task_timeout_seconds | 180 | 任务调用进程总期限 |
-| photoshop.suppress_dialogs | true | 临时 DialogModes.NO，结束恢复 |
+| `hidden_layers` | `skip` | Skips hidden layers and text inside hidden groups; can be set to `include` |
+| `smart_objects.embedded` | `process` | Processes text inside embedded PSD/PSB objects; can be set to `skip` |
+| `smart_objects.linked` | `report` | Leaves linked objects untouched and reports them as unprocessed |
+| `smart_objects.max_depth` | `5` | Leaves objects beyond the limit untouched and reports them |
+| `duplicates` | `first_warn` | Keeps the first valid entry and warns; can be set to `error` |
+| `empty_translation` | `keep_warn` | Keeps source text and warns; can be set to `error` |
+| `unmatched` | `keep_report` | Keeps source text and reports; can be set to `error` |
+| `missing_font` | `skip_report` | Logs missing font PostScript name and skips; can be set to `error` |
+| `output.format` | `png` | Stage 1 supports PNG only; JPG/PSD added in Stage 2 |
+| `output.size` | `original` | Preserves original dimensions |
+| `output.color_profile` | `sRGB IEC61966-2.1` | Converts color on the render copy and outputs RGB 8-bit |
+| `output.jpg_quality` | `90` | Reserved for Stage 2 JPG export |
+| `output.overwrite` | `false` | Refuses to overwrite existing output files |
+| `overflow.strategy` | `warn` | Reserved; reliable detection and highlighting added in Stage 2 |
+| `overflow.minimum_font_size` | `8` | Reserved for Stage 2 |
+| `font_fallbacks` | `{}` | Reserved for Stage 2 |
+| `rtl_enabled` | `false` | Stage 1 rejects RTL export pending requirements confirmation |
+| `language_aliases` / `language_names` | Configured mappings | Extensible codes, header aliases, and display names |
+| `photoshop.expected_major` | `25` | Logs version mismatch |
+| `photoshop.strict_version` | `false` | Set `true` to require the expected major version |
+| `photoshop.busy_retries` | `3` | Initial attempt plus up to 3 retries |
+| `photoshop.retry_delay_seconds` | `2` | Delay between busy retries |
+| `photoshop.probe_timeout_seconds` | `30` | Overall process deadline for a single probe call |
+| `photoshop.task_timeout_seconds` | `180` | Overall process deadline for a job invocation |
+| `photoshop.suppress_dialogs` | `true` | Temporarily sets `DialogModes.NO` and restores on exit |
 
-尚未接入的配置会在任务报告 `stage2_pending` 中列出。阶段 1 不自动改变字号或替换字体。多样式混排文字会保留原文并标记 `rich_text_pending_stage2`，需要阶段 2 的专门处理及样本验收。
+Options not yet wired up are listed under `stage2_pending` in the job report. Stage 1 does not auto-resize fonts or substitute fonts. Mixed-style rich text retains the original text and is tagged `rich_text_pending_stage2`, requiring dedicated Stage 2 handling and sample verification.
 
-## Photoshop 2024 兼容处理
+## Photoshop 2024 Compatibility Strategy
 
-- 业务脚本使用 ES3 语法与自带 JSON 序列化，避免依赖 ExtendScript 缺少的现代 Node API。
-- 使用原生 `app.open`、`Document.duplicate`、`PNGSaveOptions`。当前未调用 UXP，无 UXP 插件权限、文件 token 或 `executeAsModal` 小版本依赖。
-- Windows 通过独立 STA PowerShell 进程访问 COM，脚本文件采用 UTF-8 BOM，避免 Windows PowerShell 5.1 将中文解码为本地 ANSI。
-- 路径通过参数数组及 JSON 字符串字面量传递，避免中文、空格、引号被解释为命令。
-- Mac 通过指定应用路径解析 Photoshop AppleScript 字典，传入 JavaScript 文本，由共享脚本处理文件路径。
-- 使用 `DialogModes.NO` 抑制可抑制提示，在任务结束恢复之前的设置。输入在内存副本修改，颜色转换只作用于渲染副本。
-- 原生 PNG 导出后校验 CRC 和尺寸。对于已经转为标准 sRGB、但保存时未包含 ICC/sRGB 块的 PNG，补写标准 sRGB 颜色块，保持像素压缩数据原样。
-- 字体按图层的 `textStyleRange` / `fontPostScriptName` / `fontAvailable` 检查，并结合 Photoshop 字体列表核对。
-- 内嵌对象先建立独立内容副本，仅对本任务新打开的内嵌文档保存更改。非 PSD/PSB 对象及无法判断类型的对象保留并报告。
+- Business scripts use ES3 syntax with built-in JSON serialization to avoid modern Node APIs absent in ExtendScript.
+- Uses native `app.open`, `Document.duplicate`, and `PNGSaveOptions`. Does not invoke UXP, avoiding UXP plugin permissions, file tokens, or minor-version `executeAsModal` dependencies.
+- Windows accesses COM via a standalone STA PowerShell process. Script files use UTF-8 with BOM so Windows PowerShell 5.1 does not misdecode non-ASCII paths using local ANSI code pages.
+- Paths are passed via argument arrays and JSON string literals so non-ASCII characters, spaces, and quotes are never interpreted as shell syntax.
+- macOS resolves the Photoshop AppleScript dictionary via the configured application path, sends JavaScript text, and delegates file-path handling to the shared script.
+- Suppressible prompts are silenced with `DialogModes.NO` and restored when the job finishes. Modifications happen on an in-memory duplicate; color conversion applies only to the render copy.
+- Exported PNG files have their CRC and dimensions verified. For PNGs converted to standard sRGB but saved without ICC/sRGB chunks, a standard sRGB chunk is injected while leaving compressed pixel data intact.
+- Fonts are checked per layer via `textStyleRange`, `fontPostScriptName`, and `fontAvailable`, cross-referenced against the Photoshop font list.
+- Embedded objects create an independent content copy, saving edits only for embedded documents newly opened by the current job. Non-PSD/PSB objects and objects of unknown type are left untouched and reported.
 
-以上为针对 25.x 的实现策略。本机运行证据来自 21.2.12，25.x API 及字体/智能对象行为需要使用客户的精确版本验收。
+The above describes the strategy targeting 25.x. Local execution evidence comes from 21.2.12; exact 25.x API, font, and smart-object behaviors must be verified against the customer's exact version.
 
-## 对话框、忙碌与超时
+## Dialogs, Busy States, and Timeouts
 
-Windows 仅对明确表示调用未获准执行的 `80010001`、`8001010A` 做有限重试。Mac 仅对明确未处理的 `-1708` 做有限重试。脚本任务自带启动标记，防止同一任务被重复执行。
+On Windows, bounded retries are performed only for `80010001` and `8001010A`, which explicitly indicate the call was not accepted for execution. On macOS, bounded retries apply only to `-1708` (unhandled event). Each script job carries a launch marker to prevent duplicate execution.
 
-运行前的只读探测用于检测脚本入口是否可用。任务开始后临时禁用可抑制提示，包括字体缺失和颜色配置提示，并记录设置。执行前已有的用户模态窗口可能阻止脚本进入，此时提示关闭窗口或等待 Photoshop 空闲。预先存在的用户确认框需要用户选择，脚本无法在被阻塞时自行执行设置。
+A read-only pre-run probe checks whether the scripting endpoint is responsive. Once a job begins, suppressible prompts (including missing font and color profile dialogs) are temporarily disabled and logged. Pre-existing modal dialogs opened by the user may block script entry; in that case the user is prompted to close the dialog or wait until Photoshop is idle. Pre-existing confirmation dialogs require user action and cannot be dismissed by a blocked script.
 
-超时或调用中断时只终止桥接进程。Photoshop 内部的同步操作可能仍在继续，因此保留 `runs/RECOVERY_REQUIRED.json`，阻止下一次任务进入。
+On timeout or interruption, only the bridge process is terminated. Synchronous operations inside Photoshop may still be running, so `runs/RECOVERY_REQUIRED.json` is kept in place to block subsequent jobs.
 
-恢复步骤如下。
+Recovery procedure:
 
-1. 查看该文件中的任务目录及相关日志。
-2. 检查 Photoshop，等待正在执行的脚本结束，处理现有对话框。
-3. 检查 `result.json`、活动文档及对话框设置。若结果缺失，关闭带 `PicLingo-` 名称且确认由本次任务生成的副本，选择不保存。若 Photoshop 完全无响应，先处理用户工作，再由使用者决定是否重启。
-4. 确认已无脚本执行后，将 `RECOVERY_REQUIRED.json` 改名为归档文件，例如 `RECOVERY_ACK-日期.json`，再启动新任务。
+1. Inspect the job directory and logs referenced in `RECOVERY_REQUIRED.json`.
+2. Check Photoshop, wait for any running script to finish, and handle open dialogs.
+3. Inspect `result.json`, active documents, and dialog settings. If no result was written, close any temporary duplicate whose name starts with `PicLingo-` confirmed to belong to the aborted job without saving. If Photoshop is completely unresponsive, save/handle user work first and let the user decide whether to restart it.
+4. Once confirmed that no script is running, rename `RECOVERY_REQUIRED.json` to an archive name such as `RECOVERY_ACK-<date>.json`, then start new jobs.
 
-所有内部临时文档正常结束时都会关闭，已有用户文档保留，原活动文档恢复。输入已打开且存在未保存修改时，明确失败，要求先保存或关闭后再试。
+All internal temporary documents are closed on normal completion, pre-existing user documents remain open, and the original active document is restored. If the input PSD is already open with unsaved changes, the job fails explicitly and asks the user to save or close it first.
 
-## 日志及报告
+## Logs and Reports
 
-每次任务会打印自己的 `runs/日期-随机编号/` 路径。
+Every job prints its own `runs/<date>-<random-id>/` path.
 
-- `run.jsonl` 包含 Python、桥接和 Photoshop 的合并日志与各步骤耗时。
-- `photoshop.jsonl` 包含 Photoshop 内逐图层匹配、替换和错误。
-- `transport.jsonl` 包含 COM 的版本、重试、HRESULT 和完整异常。
-- `bridge-output.txt` / `probe-output.txt` 保存原始调用输出，含 Mac AppleEvent 错误。
-- `result.json` 包含 Photoshop 侧成功状态、图层结果和清理状态。
-- `report.json` 包含最终输出、原稿校验、匹配及未处理项目。
-- `failure.json` 包含失败步骤、完整 Python 堆栈与错误信息。
+- `run.jsonl`: Combined Python, bridge, and Photoshop logs with per-step durations.
+- `photoshop.jsonl`: Per-layer matching, replacement, and error records from inside Photoshop.
+- `transport.jsonl`: COM version, retries, HRESULT codes, and full exceptions.
+- `bridge-output.txt` / `probe-output.txt`: Raw bridge stdout/stderr, including macOS AppleEvent errors.
+- `result.json`: Photoshop-side success status, layer outcomes, and cleanup state.
+- `report.json`: Final output metadata, source integrity verification, matches, and unprocessed items.
+- `failure.json`: Failing step, full Python stack trace, and error message.
 
-Mac 权限 `-1743` 会提供授权入口，`-1712` 会提示超时与仍在执行的可能。日志包含图片文字及路径，向外发送前请确认内容可分享。
+macOS permission error `-1743` points to the Automation authorization entry; `-1712` warns about timeouts and possible ongoing execution. Logs contain text layers and file paths—review before sharing externally.
 
-## 运行测试
+## Running Tests
 
 ```powershell
 & .\.venv\Scripts\python.exe -m unittest discover -s .\tests -v
 & .\.venv\Scripts\python.exe .\tests\windows_acceptance.py
 ```
 
-实机验收使用本模块自有样本，需要 Photoshop 可用，耗时约两分钟。结果位于 `tests/实机验收 日期时间/acceptance.json`，每个案例保留 CLI 完整日志及任务报告。
+Physical acceptance uses the module's built-in samples, requires Photoshop to be available, and takes about two minutes. Results are saved under `tests/acceptance-<timestamp>/acceptance.json`, retaining full CLI logs and job reports for each case.
 
-## 阶段 1 验收清单
+## Stage 1 Acceptance Checklist
 
-- [ ] 单层先通过，三层随后通过，替换数分别为 1 和 3。
-- [ ] 输出为 1200 × 800 PNG，德语文案可见，sRGB 输出配置已记录。
-- [ ] 中文、空格路径通过。
-- [ ] Excel 模板及英文首列、中文表头变体通过。
-- [ ] 重复、空译文、未匹配、隐藏、缺字体行为符合配置。
-- [ ] 错误能定位步骤，包含完整异常、可能原因及耗时。
-- [ ] 原稿哈希一致，已有文档、活动文档及临时设置恢复。
-- [ ] PS 2024 的客户精确版本完成实测。
-- [ ] Mac 自测及诊断由实际设计师完成并反馈。
+- [ ] Single-layer sample passes first, followed by 3-layer sample, with 1 and 3 replacements respectively.
+- [ ] Output is a 1200 x 800 PNG with visible German copy and sRGB output profile recorded.
+- [ ] Paths containing non-ASCII characters and spaces succeed.
+- [ ] Standard Excel template, English-first-column variant, and alternate-header variant (`alt-headers-variant.xlsx`) pass.
+- [ ] Duplicate, empty translation, unmatched, hidden layer, and missing font behaviors follow configuration.
+- [ ] Errors pinpoint the failing step with full exception details, likely cause, and elapsed time.
+- [ ] Source PSD hash remains unchanged; pre-existing documents, active document, and temporary settings are restored.
+- [ ] Verified on the customer's exact Photoshop 2024 version.
+- [ ] macOS self-test and diagnostics completed with feedback from an actual designer.
 
-## 可能出错的 5 个地方
+## Top 5 Potential Failure Points
 
-1. COM 注册仍指向旧 Photoshop，或 Photoshop 与调用程序权限级别不同。
-2. Photoshop 存在模态窗口、其他自动化或长时间同步操作，触发忙碌及超时。
-3. 实际 Excel 有多个表、公式、歧义表头或重复词条，导致拒绝或按首条处理。
-4. 客户字体、混合样式、外部格式智能对象与当前样本不同，需要补充验证。
-5. Mac 应用路径、自动化授权或精确 25.x 行为不同，当前尚无实机证据。
+1. COM registration still points to an older Photoshop version, or Photoshop and the caller run at different privilege levels.
+2. Photoshop has an open modal dialog, another automation running, or a long synchronous operation, triggering busy/timeout errors.
+3. Real-world Excel files have multiple sheets, formulas, ambiguous headers, or duplicate entries, causing rejection or first-entry selection.
+4. Customer fonts, mixed styles, or external-format smart objects differ from built-in samples and require extra verification.
+5. macOS application path, Automation permissions, or exact 25.x behavior differ and currently lack physical Mac test evidence.
 
-## 旧功能回归检查清单
+## Legacy Regression Checklist
 
-- [ ] 核对旧源码哈希与 `tests/legacy-baseline.json` 一致。
-- [ ] 图片/文件夹/拖入导入及原有批量行为。
-- [ ] OCR、中英离线翻译及语言包管理。
-- [ ] 译文编辑、重新渲染、原译对比及导出。
-- [ ] 单项失败后续处理及停止操作。
-- [ ] 现有窗口按钮、系统材质、降级及蒙层手动调整。
+- [ ] Verify legacy source hashes match `tests/legacy-baseline.json`.
+- [ ] Image/folder/drag-and-drop import and existing batch behavior.
+- [ ] OCR, Chinese-English offline translation, and language pack management.
+- [ ] Translation editing, re-rendering, source/target comparison, and export.
+- [ ] Per-item failure continuation and stop controls.
+- [ ] Existing window buttons, system material, fallback background, and manual overlay adjustment.
 
-阶段 1 的旧源码一致性会实际检查。旧 UI 的人工操作回归与 Mac 图片翻译回归仍需后续执行。模块不会在本阶段接入现有客户端，进入阶段 2 前等待确认。
-
+Stage 1 automatically checks legacy source hash consistency. Manual UI regression and macOS image-translation regression remain to be executed in subsequent stages. This module was not integrated into the existing client during Stage 1 pending confirmation before Stage 2.

@@ -1,4 +1,4 @@
-# 独立 PSD 引擎，运行时通过 PICLINGO_PSD_HOME 写入用户数据目录。
+# Standalone PSD worker; writes runtime state to the user data directory via PICLINGO_PSD_HOME.
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 

@@ -1,4 +1,4 @@
-"""【待 Mac 实机验证】桌面与批处理入口，复用阶段 1 的 Photoshop 桥接。"""
+"""[Pending macOS hardware verification] Desktop and batch processing entry point; reuses the Phase 1 Photoshop bridge."""
 import argparse
 import copy
 import json
@@ -30,7 +30,7 @@ def configuration(settings, job):
                "key_headers", "source_headers", "source_language", "text_normalization"}
     for key, value in settings.items():
         if key not in allowed:
-            raise ValueError("未知配置项：" + key)
+            raise ValueError("Unknown setting: " + key)
         if isinstance(base.get(key), dict) and isinstance(value, dict):
             base[key].update(value)
         else:
@@ -45,13 +45,13 @@ def workbook(path, config):
 
     path = Path(path).expanduser().resolve(strict=True)
     if path.suffix.lower() != ".xlsx":
-        raise ValueError("请选择 XLSX 文件")
+        raise ValueError("Please select an XLSX file")
     if path.stat().st_size > 50 * 1024 * 1024:
-        raise ValueError("Excel 超过 50MB")
+        raise ValueError("Excel file exceeds 50MB")
     with zipfile.ZipFile(path) as archive:
         members = archive.infolist()
         if len(members) > 10000 or sum(item.file_size for item in members) > 256 * 1024 * 1024:
-            raise ValueError("Excel 解压体积或条目数量过大")
+            raise ValueError("Excel archive uncompressed size or entry count is too large")
     original_hash = cli.file_hash(path)
     with path.open("rb") as stream:
         book = load_workbook(stream, read_only=True, data_only=False)
@@ -74,7 +74,7 @@ def workbook(path, config):
     warnings = []
     rows = {}
     available = []
-    # RTL 列可预览，实际导出时仍检查显式启用状态。
+    # RTL columns can be previewed, while actual export still enforces explicit opt-in.
     preview_config = copy.deepcopy(config)
     preview_config["rtl_enabled"] = True
     for code in codes:
@@ -88,9 +88,9 @@ def workbook(path, config):
             row = rows.setdefault(entry["row"], {"row": entry["row"], "key": entry["key"], "source": entry["source"], "translations": {}})
             row["translations"][code] = entry["translation"]
     if not available:
-        raise ValueError("未识别到目标语言列，请检查表头与语言映射")
+        raise ValueError("No target language columns recognized; please check headers and language mappings")
     if cli.file_hash(path) != original_hash:
-        raise RuntimeError("Excel 在读取期间发生变化，请重新导入")
+        raise RuntimeError("Excel file changed while being read; please re-import")
     return {"sheets": sheets, "worksheet": config["worksheet"] or sheets[0], "needs_sheet": False,
             "languages": available, "rows": list(rows.values()), "warnings": warnings, "sha256": original_hash}
 
@@ -105,15 +105,15 @@ def photoshop(action, path, config, entries=(), output=None, target=None, expect
                "deadline": int((time.time() + config["photoshop"]["task_timeout_seconds"] - 2) * 1000)}
     before = cli.file_hash(path)
     if expected_hash and before != expected_hash:
-        raise RuntimeError("PSD 自确认匹配后发生变化，请重新读取匹配：" + str(path))
+        raise RuntimeError("PSD file changed after match preview; please reload matches: " + str(path))
     log = cli.Journal(run / "run.jsonl")
     with cli.photoshop_lock():
         cli.invoke_bridge(config, cli.make_driver(request, run), run, log)
     result = json.loads((run / "result.json").read_text(encoding="utf-8-sig"))
     if cli.file_hash(path) != before:
-        raise RuntimeError("原始 PSD 校验发生变化：" + str(path))
+        raise RuntimeError("Source PSD checksum changed during processing: " + str(path))
     if not result["ok"]:
-        raise RuntimeError("%s：%s；日志 %s" % (result.get("failed_step"), result.get("error"), run))
+        raise RuntimeError("%s: %s; logs: %s" % (result.get("failed_step"), result.get("error"), run))
     result["run_dir"] = str(run)
     result["source_unchanged"] = True
     result["source_sha256"] = before
@@ -123,13 +123,13 @@ def photoshop(action, path, config, entries=(), output=None, target=None, expect
 def inspect_files(paths, config):
     results = []
     if not paths or len(paths) > 1000:
-        raise ValueError("请选择 1～1000 个 PSD")
+        raise ValueError("Please select between 1 and 1000 PSD files")
     for index, value in enumerate(dict.fromkeys(paths)):
         path = Path(value).expanduser().resolve()
-        emit("progress", step="读取PSD", current=index + 1, total=len(paths), file=str(path))
+        emit("progress", step="Inspecting PSD", current=index + 1, total=len(paths), file=str(path))
         try:
             if path.suffix.lower() != ".psd" or not path.is_file():
-                raise ValueError("PSD 不存在或扩展名不正确")
+                raise ValueError("PSD file does not exist or has an invalid extension")
             result = photoshop("inspect", path, config)
             results.append({"path": str(path), "name": path.name, "ok": True, **result})
         except Exception as error:
@@ -167,18 +167,17 @@ def matches(documents, book, config, manual):
 
 
 def output_name(template, source, language):
-    tokens = {"文件名": Path(source).stem, "语言": language,
-              "filename": Path(source).stem, "language": language}
+    tokens = {"filename": Path(source).stem, "language": language}
     unknown = set(re.findall(r"\{([^{}]+)\}", template)) - tokens.keys()
     if unknown or template.count("{") != template.count("}"):
-        raise ValueError("命名规则仅支持 {文件名}、{语言}、{filename}、{language}")
+        raise ValueError("Naming pattern only supports {filename} and {language}")
     for key, value in tokens.items():
         template = template.replace("{" + key + "}", value)
     if "{" in template or "}" in template:
-        raise ValueError("命名规则包含无效括号")
+        raise ValueError("Naming pattern contains invalid braces")
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", template).strip(" .")[:150]
     if not name:
-        raise ValueError("命名规则生成了空文件名")
+        raise ValueError("Naming pattern produced an empty filename")
     if re.match(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)", name, re.I):
         name = "_" + name
     return name
@@ -210,18 +209,18 @@ def export_batch(request, config, job):
     documents = inspect_files(request["files"], config)
     book = workbook(request["excel"], config)
     if request.get("excel_sha256") and book.get("sha256") != request["excel_sha256"]:
-        raise RuntimeError("Excel 自确认匹配后发生变化，请重新导入并匹配")
+        raise RuntimeError("Excel file changed after match preview; please re-import and reload matches")
     if book["needs_sheet"]:
-        raise ValueError("请先选择 Excel 工作表")
+        raise ValueError("Please select an Excel worksheet first")
     mapping = matches(documents, book, config, request.get("manual", {}))
     languages = list(dict.fromkeys(request["languages"]))
     available = {item["code"] for item in book["languages"]}
     if not languages or any(code not in available for code in languages):
-        raise ValueError("请选择 Excel 中存在的输出语言")
+        raise ValueError("Please select output languages present in the Excel workbook")
     if any(code.split("-")[0] in ("ar", "he", "fa", "ur") for code in languages) and not config["rtl_enabled"]:
-        raise ValueError("请先勾选 RTL 实验，并使用客户样张验收")
-    # 先验证模板，避免完成渲染后才发现规则无效。
-    template = request.get("naming", "{文件名}_{语言}")
+        raise ValueError("Please enable Experimental RTL first and verify with a client proof")
+    # Validate the naming template upfront before rendering any files.
+    template = request.get("naming", "{filename}_{language}")
     output_name(template, "test.psd", languages[0])
     resolver = FontResolver(cli.ROOT, config.get("font_paths", []))
     results = []
@@ -233,7 +232,7 @@ def export_batch(request, config, job):
                 if (job / "cancel").exists():
                     cancelled = True
                     break
-                emit("progress", step="导出", current=len(results), total=total, file=document["path"], language=language)
+                emit("progress", step="Exporting", current=len(results), total=total, file=document["path"], language=language)
                 started = time.monotonic()
                 staging = folder / (".piclingo-" + uuid.uuid4().hex + "." + config["output"]["format"])
                 try:
@@ -241,7 +240,7 @@ def export_batch(request, config, job):
                         raise RuntimeError(document["error"])
                     expected = request.get("expected_hashes", {}).get(document["path"], document["source_sha256"])
                     if expected != document["source_sha256"]:
-                        raise RuntimeError("PSD 自确认匹配后发生变化，请重新读取匹配")
+                        raise RuntimeError("PSD file changed after match preview; please reload matches")
                     entries = []
                     for match in mapping["layers"]:
                         if match["file"] != document["path"] or not match["row"]:
@@ -259,11 +258,11 @@ def export_batch(request, config, job):
                     ps_result = photoshop("translate", Path(document["path"]), config, entries, staging, language, expected_hash=expected)
                     if config["output"]["format"] == "png":
                         if list(cli.inspect_png(staging)) != ps_result["dimensions"]:
-                            raise ValueError("导出尺寸不一致")
+                            raise ValueError("Exported PNG dimensions do not match source PSD")
                         if config["output"]["color_profile"] == "sRGB IEC61966-2.1":
                             cli.tag_srgb(staging)
                     if not staging.is_file() or staging.stat().st_size == 0:
-                        raise ValueError("Photoshop 输出为空")
+                        raise ValueError("Photoshop produced an empty output file")
                     destination = publish(staging, folder, output_name(template, document["path"], language), config["output"]["format"])
                     results.append({"file": document["path"], "language": language, "ok": True,
                                     "output": str(destination), "photoshop": ps_result,
@@ -275,7 +274,7 @@ def export_batch(request, config, job):
                 finally:
                     if not (cli.ROOT / "runs/RECOVERY_REQUIRED.json").exists():
                         staging.unlink(missing_ok=True)
-                emit("progress", step="进度", current=len(results), total=total, last=results[-1])
+                emit("progress", step="Progress", current=len(results), total=total, last=results[-1])
             if cancelled:
                 break
     finally:
@@ -284,7 +283,7 @@ def export_batch(request, config, job):
                   "planned": total, "output_dir": str(folder), "mapping": mapping,
                   "rtl_experimental": config["rtl_enabled"], "mac_verified": False}
         cli.json_write(job / "batch-report.json", report)
-        report_path = publish(job / "batch-report.json", folder, "出图报告_" + job.name, "json")
+        report_path = publish(job / "batch-report.json", folder, "export-report_" + job.name, "json")
     report["report_path"] = str(report_path)
     report["job_dir"] = str(job)
     return report
@@ -292,7 +291,7 @@ def export_batch(request, config, job):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="PSD 核心及桌面任务入口")
+    parser = argparse.ArgumentParser(description="PSD Core and Desktop Task Entry Point")
     parser.add_argument("--request", required=True, type=Path)
     parser.add_argument("--job", required=True, type=Path)
     args = parser.parse_args()
@@ -300,10 +299,10 @@ def main():
     job.mkdir(parents=True, exist_ok=True)
     try:
         if args.request.stat().st_size > 8 * 1024 * 1024:
-            raise ValueError("请求超过 8MB")
+            raise ValueError("Request exceeds 8MB")
         request = json.loads(args.request.read_text(encoding="utf-8-sig"))
         if not isinstance(request, dict) or not isinstance(request.get("settings", {}), dict):
-            raise ValueError("请求或设置格式无效")
+            raise ValueError("Invalid request or settings format")
         config = configuration(request.get("settings", {}), job)
         operation = request["operation"]
         if operation == "workbook":
@@ -323,7 +322,7 @@ def main():
         elif operation == "logs":
             destination = Path(request["destination"]).resolve()
             if os.environ.get("PICLINGO_LOG_DESTINATION") != str(destination):
-                raise PermissionError("日志保存路径未由桌面保存对话框授权")
+                raise PermissionError("Log destination path was not authorized by the desktop save dialog")
             temporary = job / "logs.zip"
             with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("environment.json", json.dumps({"system": platform.platform(), "architecture": platform.machine(), "python": sys.version}, ensure_ascii=False))
@@ -339,7 +338,7 @@ def main():
             os.replace(temporary, destination)
             result = {"path": str(destination)}
         else:
-            raise ValueError("未知操作：" + str(operation))
+            raise ValueError("Unknown operation: " + str(operation))
         cli.json_write(job / "response.json", {"ok": True, "result": result})
         emit("result", ok=True, result=result)
         return 0
@@ -352,4 +351,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-

@@ -1,4 +1,4 @@
-"""【待 Mac 实机验证】Excel 识别及匹配，共用逻辑可独立测试。"""
+"""[Pending macOS hardware verification] Excel header recognition and entry matching; shared logic testable independently."""
 import re
 
 
@@ -11,7 +11,7 @@ def language_code(value, config):
     for code, aliases in config["language_aliases"].items():
         if token in {header_token(item) for item in [code] + aliases}:
             return code
-    # 未列入映射的列只接受明确的语言代码，避免将备注当语言。
+    # Unlisted columns only match explicit BCP-47 language codes so note columns are not mistaken for languages.
     if re.fullmatch(r"[a-z]{2}(?:-[a-z]{2})?", token):
         parts = token.split("-")
         return parts[0] + ("-" + parts[1].upper() if len(parts) == 2 else "")
@@ -33,19 +33,19 @@ def read_excel(path, requested_language, config, log):
 
     target = language_code(requested_language, config)
     if not target:
-        raise ValueError("目标语言无法识别，请在 language_aliases 中配置")
+        raise ValueError("Unrecognized target language; please configure it in language_aliases")
     if target.split("-")[0] in ("ar", "he", "fa", "ur") and not config.get("rtl_enabled"):
-        raise ValueError("请先启用实验性 RTL，阿拉伯语/希伯来语排版需客户样张验收")
+        raise ValueError("Please enable experimental RTL first; Arabic/Hebrew layout requires client proof sign-off")
     book = load_workbook(path, read_only=True, data_only=False)
     try:
         sheet_name = config["worksheet"]
         if sheet_name is None and len(book.sheetnames) != 1:
-            raise ValueError("Excel 包含多个工作表，请在 worksheet 中指定工作表名称")
+            raise ValueError("Excel workbook contains multiple sheets; please specify one in worksheet")
         sheet = book[sheet_name] if sheet_name else book[book.sheetnames[0]]
         rows = sheet.iter_rows(min_row=config["header_row"])
         header_cells = next(rows, None)
         if not header_cells:
-            raise ValueError("Excel 没有表头")
+            raise ValueError("Excel sheet has no header row")
         headers = [cell.value for cell in header_cells]
         languages = {}
         key_column = None
@@ -56,36 +56,36 @@ def read_excel(path, requested_language, config, log):
             token = header_token(header)
             if token in key_headers:
                 if key_column is not None:
-                    raise ValueError("存在多个 Key 列，请删除歧义列")
+                    raise ValueError("Multiple Key columns found; please remove ambiguous columns")
                 key_column = index
             elif token in source_headers:
                 if source_column is not None:
-                    raise ValueError("存在多个原文列")
+                    raise ValueError("Multiple source text columns found")
                 source_column = index
             else:
                 code = language_code(header, config)
                 if code:
                     if code in languages:
-                        raise ValueError("多个表头映射到同一种语言：" + code)
+                        raise ValueError("Multiple headers map to the same language: " + code)
                     languages[code] = index
         english_column = languages.get(config["source_language"])
         if source_column is not None and english_column is not None:
-            raise ValueError("原文列与源语言列同时存在，请在模板中保留一个")
+            raise ValueError("Both a source column and a source language column exist; please keep only one in the template")
         source_column = source_column if source_column is not None else english_column
-        # 无 Key 且无已知原文表头时，首列作为原文，记录该推断。
+        # When neither a Key nor a known source header is present, treat the first column as source text and log this inference.
         if source_column is None and key_column is None:
             if 0 in languages.values():
-                raise ValueError("首列已识别为目标语言，无法推断英文原文列")
+                raise ValueError("First column is recognized as a target language; cannot infer English source column")
             source_column = 0
-            log("warning", "Excel识别", "首列表头未知，按英文原文处理", header=headers[0])
+            log("warning", "Excel Recognition", "Unknown first column header; treating as English source", header=headers[0])
         if target not in languages:
-            raise ValueError("Excel 中未找到目标语言列：" + target)
+            raise ValueError("Target language column not found in Excel: " + target)
         match_column = key_column if config["match_by"] == "key" else source_column
         if config["match_by"] == "manual":
             match_column = key_column if key_column is not None else source_column
         if match_column is None:
-            raise ValueError("所选匹配方式缺少对应列，请检查 match_by 与表头")
-        log("info", "Excel识别", "表头识别完成", worksheet=sheet.title,
+            raise ValueError("Missing required column for selected match mode; check match_by and headers")
+        log("info", "Excel Recognition", "Header recognition completed", worksheet=sheet.title,
             headers=headers, language_columns={code: index + 1 for code, index in languages.items()},
             source_column=None if source_column is None else source_column + 1,
             key_column=None if key_column is None else key_column + 1, target=target,
@@ -98,14 +98,14 @@ def read_excel(path, requested_language, config, log):
                 continue
             for cell in cells:
                 if cell.data_type in ("f", "e"):
-                    raise ValueError("第 %s 行包含公式或错误值，请粘贴为纯文本后导入" % number)
+                    raise ValueError("Row %s contains a formula or error cell; please paste as plain values before importing" % number)
             source = values[match_column]
             if source is None or not str(source).strip():
-                log("warning", "Excel读取", "匹配列为空，跳过行", row=number)
+                log("warning", "Excel Read", "Match column is empty; skipping row", row=number)
                 continue
             key = normalize_text(source, config)
             duplicate_fields = []
-            for label, column in (("Key", key_column), ("原文", source_column)):
+            for label, column in (("Key", key_column), ("Source", source_column)):
                 if column is None or values[column] is None or not str(values[column]).strip():
                     continue
                 normalized = normalize_text(values[column], config)
@@ -114,24 +114,24 @@ def read_excel(path, requested_language, config, log):
                     duplicate_fields.append(label)
             if duplicate_fields:
                 if config["duplicates"] == "error":
-                    raise ValueError("重复词条，第 %s 行：%s" % (number, key))
-                log("warning", "Excel读取", "重复词条，使用第一条", row=number, key=key, fields=duplicate_fields)
+                    raise ValueError("Duplicate entry at row %s: %s" % (number, key))
+                log("warning", "Excel Read", "Duplicate entry; using the first occurrence", row=number, key=key, fields=duplicate_fields)
                 continue
-            for label, column in (("Key", key_column), ("原文", source_column)):
+            for label, column in (("Key", key_column), ("Source", source_column)):
                 if column is not None and values[column] is not None and str(values[column]).strip():
                     seen_columns.setdefault(label, set()).add(normalize_text(values[column], config))
             translation = values[languages[target]]
             if translation is None or not str(translation).strip():
                 if config["empty_translation"] == "error":
-                    raise ValueError("第 %s 行译文为空" % number)
+                    raise ValueError("Empty translation at row %s" % number)
                 translation = None
-                log("warning", "Excel读取", "空译文，保留原文", row=number, key=key)
+                log("warning", "Excel Read", "Empty translation; keeping source text", row=number, key=key)
             entries.append({"row": number, "match": key,
                             "key": None if key_column is None else str(values[key_column] or ""),
                             "source": None if source_column is None else str(values[source_column] or ""),
                             "translation": None if translation is None else str(translation)})
         if not entries:
-            raise ValueError("Excel 中没有可用词条")
+            raise ValueError("No usable entries found in Excel")
         return target, entries
     finally:
         book.close()

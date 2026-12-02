@@ -1,4 +1,4 @@
-# 【待 Mac 实机验证】Python 3.11，两种架构分别在原生 Mac 构建。
+# [Pending macOS hardware verification] Python 3.11; each architecture is built natively on macOS.
 PySide6-Essentials==6.8.3
 shiboken6==6.8.3
 rapidocr_onnxruntime==1.4.4

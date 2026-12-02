@@ -1,6 +1,6 @@
 PicLingo 1.3.2
 
-- 接通公开 GitHub 更新源，启动后自动检测新版本。
-- 后台下载更新并验证发布签名，下载完成后可重启更新或下次启动时更新。
-- 更新安装前检查出图任务状态。
+- Connected to the public GitHub release feed to check for new versions automatically on launch.
+- Downloads updates in the background and verifies release signatures, allowing you to restart to update immediately or on next launch.
+- Checks active export task status before installing updates.
 

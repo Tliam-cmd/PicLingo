@@ -1,4 +1,4 @@
-"""Windows Photoshop 实机检查，覆盖批量、富文本、字体、溢出与多种格式。"""
+"""Windows Photoshop live acceptance checks covering batch export, rich text, fonts, overflow, and output formats."""
 import json
 import sys
 import time
@@ -14,7 +14,7 @@ def main():
     root = cli.RESOURCE_ROOT / "release" / ("acceptance-v12-" + time.strftime("%Y%m%d-%H%M%S"))
     root.mkdir()
     config = configuration({}, root)
-    source = root / "复杂 测试.psd"
+    source = root / "complex-test.psd"
     driver = root / "fixture.jsx"
     driver.write_text("""(function(){
         var previous=app.documents.length ? app.activeDocument : null;
@@ -49,7 +49,7 @@ def main():
         }finally{if(doc){doc.close(SaveOptions.DONOTSAVECHANGES);}if(previous){app.activeDocument=previous;}app.displayDialogs=old;}
     }());""".replace("OUTPUT", json.dumps(str(source), ensure_ascii=True)), encoding="utf-8-sig")
     cli.invoke_bridge(config, driver, root, cli.Journal(root / "fixture.log"))
-    excel = cli.RESOURCE_ROOT / "samples/测试 样本/翻译 模板.xlsx"
+    excel = cli.RESOURCE_ROOT / "samples/test-samples/translation-template.xlsx"
     before = cli.file_hash(source)
     results = []
 
@@ -58,7 +58,7 @@ def main():
         job.mkdir()
         current = configuration(settings, job)
         request = {"files": paths or [str(source)], "excel": str(excel), "languages": list(languages),
-                   "naming": "{文件名}_{语言}", "output_dir": str(root / "output" / name), "manual": manual or {}}
+                   "naming": "{filename}_{language}", "output_dir": str(root / "output" / name), "manual": manual or {}}
         report = export_batch(request, current, job)
         assert cli.file_hash(source) == before
         return report
@@ -76,30 +76,30 @@ def main():
             assert set(headline["fonts"]["names"]) == {"Arial-BoldMT", "ArialMT"}, headline
             assert {round(run["size"]) for run in headline["fonts"]["runs"]} == {48, 32}, headline
             assert len({tuple(run.get("color", [])) for run in headline["fonts"]["runs"]}) == 2, headline
-            results.append({"name": "富文本字体字号颜色保持", "passed": True})
+            results.append({"name": "rich_text_font_size_color_preserved", "passed": True})
     shrink = run("shrink", {"overflow": {"strategy": "shrink", "minimum_font_size": 8}})
     assert shrink["success_count"] == 1
     layers = shrink["results"][0]["photoshop"]["layers"]
     assert any(layer.get("final_font_size", 48) < 48 for layer in layers)
     assert all(layer.get("final_font_size", 48) >= 8 for layer in layers)
     assert not any(layer["overflow"]["possible"] for layer in layers), layers
-    results.append({"name": "段落与点文字自动缩小", "passed": True})
+    results.append({"name": "paragraph_and_point_text_auto_shrink", "passed": True})
     docs = inspect_files([str(source)], config)
     book = workbook(excel, config)
     manual = {str(source): {layer["route"]: next(row["row"] for row in book["rows"] if row["key"] == layer["name"]) for layer in docs[0]["layers"]}}
     manual_report = run("manual", {"match_by": "manual"}, manual=manual)
     assert manual_report["results"][0]["photoshop"]["replacements"] == 3
-    results.append({"name": "手动指定", "passed": True})
-    bad = root / "坏文件.psd"; bad.write_bytes(b"bad PSD")
+    results.append({"name": "manual_matching", "passed": True})
+    bad = root / "corrupt-file.psd"; bad.write_bytes(b"bad PSD")
     batch = run("batch", {}, languages=("de", "fr"), paths=[str(bad), str(source)])
     assert batch["success_count"] == 2 and batch["failure_count"] == 2, batch
-    results.append({"name": "多个PSD乘多语言及失败继续", "passed": True})
+    results.append({"name": "multi_psd_multi_lang_continue_on_error", "passed": True})
     japanese = run("japanese", {}, languages=("ja",))
     assert japanese["success_count"] == 1
     japanese_layers = japanese["results"][0]["photoshop"]["layers"]
     assert all(layer["status"] == "replaced" for layer in japanese_layers), japanese_layers
     assert all(layer["font_decision"]["status"] == "fallback" for layer in japanese_layers), japanese_layers
-    results.append({"name": "日文字形检查与字体回退", "passed": True})
+    results.append({"name": "japanese_glyph_check_and_font_fallback", "passed": True})
     (root / "summary.json").write_text(json.dumps({"results": results, "all_passed": True, "ps2024_verified": False, "mac_verified": False}, ensure_ascii=False, indent=2), encoding="utf-8")
     print("ALL_PASSED " + str(root))
 

@@ -24,7 +24,7 @@ function windowOptions({ appearance, preload, icon, smoke = false, platform = pr
     resizable: true,
     maximizable: true,
     fullscreenable: true,
-    title: '图译工坊 PicLingo',
+    title: 'PicLingo',
     icon,
     ...(appearance.mode === 'acrylic' ? { backgroundMaterial: 'acrylic' } : {}),
     ...(appearance.mode === 'vibrancy' ? { vibrancy: 'under-window', visualEffectState: 'followWindow' } : {}),

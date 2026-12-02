@@ -93,16 +93,16 @@ function trusted(event) {
 }
 function registerIpc() {
   const handle = (name, handler) => ipcMain.handle(name, (event, ...args) => { trusted(event); return handler(...args); });
-  handle('psd:choose-files', async () => (psdScenario ? psdScenario.files : (await dialog.showOpenDialog(win, { title: '选择 PSD', filters: [{ name: 'Photoshop', extensions: ['psd'] }], properties: ['openFile', 'multiSelections'] })).filePaths).map(file => getPsd().authorize(file, 'psd')));
-  handle('psd:choose-excel', async () => { const file = psdScenario ? psdScenario.excel : (await dialog.showOpenDialog(win, { title: '导入 Excel', filters: [{ name: 'Excel', extensions: ['xlsx'] }], properties: ['openFile'] })).filePaths[0]; return file ? getPsd().authorize(file, 'xlsx') : null; });
-  handle('psd:choose-output', async () => { const folder = psdScenario ? psdScenario.output : (await dialog.showOpenDialog(win, { title: '保存位置', properties: ['openDirectory', 'createDirectory'] })).filePaths[0]; if (!folder) return null; if (psdScenario) fs.mkdirSync(folder, { recursive: true }); return getPsd().authorize(folder, 'directory'); });
+  handle('psd:choose-files', async () => (psdScenario ? psdScenario.files : (await dialog.showOpenDialog(win, { title: 'Select PSD Files', filters: [{ name: 'Photoshop', extensions: ['psd'] }], properties: ['openFile', 'multiSelections'] })).filePaths).map(file => getPsd().authorize(file, 'psd')));
+  handle('psd:choose-excel', async () => { const file = psdScenario ? psdScenario.excel : (await dialog.showOpenDialog(win, { title: 'Import Excel', filters: [{ name: 'Excel', extensions: ['xlsx'] }], properties: ['openFile'] })).filePaths[0]; return file ? getPsd().authorize(file, 'xlsx') : null; });
+  handle('psd:choose-output', async () => { const folder = psdScenario ? psdScenario.output : (await dialog.showOpenDialog(win, { title: 'Output Folder', properties: ['openDirectory', 'createDirectory'] })).filePaths[0]; if (!folder) return null; if (psdScenario) fs.mkdirSync(folder, { recursive: true }); return getPsd().authorize(folder, 'directory'); });
   ipcMain.on('psd:authorize-drop', (event, file) => { try { trusted(event); event.returnValue = { path: getPsd().authorize(file, 'psd') }; } catch (error) { event.returnValue = { error: error.message }; } });
-  handle('psd:run', request => { if (updates?.installing) throw new Error('正在准备安装更新'); return getPsd().run(request); });
+  handle('psd:run', request => { if (updates?.installing) throw new Error('Preparing to install update'); return getPsd().run(request); });
   handle('psd:stop', () => getPsd().stop());
   handle('psd:open-output', async () => { if (getPsd().lastOutput) { const error = await shell.openPath(getPsd().lastOutput); if (error) throw new Error(error); } });
   handle('psd:open-logs', async () => { const error = await shell.openPath(getPsd().stateRoot); if (error) throw new Error(error); });
   handle('psd:export-logs', async () => {
-    const result = await dialog.showSaveDialog(win, { title: '导出诊断日志', defaultPath: 'PicLingo-日志.zip', filters: [{ name: 'ZIP', extensions: ['zip'] }] });
+    const result = await dialog.showSaveDialog(win, { title: 'Export Diagnostic Logs', defaultPath: 'PicLingo-logs.zip', filters: [{ name: 'ZIP', extensions: ['zip'] }] });
     if (result.canceled || !result.filePath) return null;
     return getPsd().exportLogs(result.filePath);
   });
@@ -122,23 +122,23 @@ function registerIpc() {
     enabled = mode === 'transparent';
     return applyAppearance();
   });
-  handle('piclingo:translate', async request => { if (updates?.installing) throw new Error('正在准备安装更新'); return rendererResult(await getBackend().translate(request)); });
-  handle('piclingo:render', async request => { if (updates?.installing) throw new Error('正在准备安装更新'); return rendererResult(await getBackend().render(request)); });
+  handle('piclingo:translate', async request => { if (updates?.installing) throw new Error('Preparing to install update'); return rendererResult(await getBackend().translate(request)); });
+  handle('piclingo:render', async request => { if (updates?.installing) throw new Error('Preparing to install update'); return rendererResult(await getBackend().render(request)); });
   handle('piclingo:models', () => getBackend().models());
-  handle('piclingo:install-model', target => { if (updates?.installing) throw new Error('正在准备安装更新'); return getBackend().install(target); });
+  handle('piclingo:install-model', target => { if (updates?.installing) throw new Error('Preparing to install update'); return getBackend().install(target); });
   handle('piclingo:release', ids => getBackend().release(ids));
   handle('piclingo:save-image', async id => {
     const record = getBackend().record(id);
     const name = path.parse(record.name).name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120) || 'image';
-    const result = await dialog.showSaveDialog(win, { title: '保存翻译图片', defaultPath: path.join(app.getPath('pictures'), `${name}_${record.target}.png`), filters: [{ name: 'PNG 图片', extensions: ['png'] }] });
+    const result = await dialog.showSaveDialog(win, { title: 'Save Translated Image', defaultPath: path.join(app.getPath('pictures'), `${name}_${record.target}.png`), filters: [{ name: 'PNG Image', extensions: ['png'] }] });
     if (result.canceled || !result.filePath) return { canceled: true };
     await fs.promises.copyFile(record.path, result.filePath);
     return { canceled: false, path: result.filePath };
   });
   handle('piclingo:export-images', async ids => {
-    if (!Array.isArray(ids) || !ids.length || ids.length > 1000) throw new Error('请选择已翻译的图片');
+    if (!Array.isArray(ids) || !ids.length || ids.length > 1000) throw new Error('Please select translated images');
     ids.forEach(id => getBackend().record(id));
-    const result = await dialog.showOpenDialog(win, { title: '选择批量导出文件夹', properties: ['openDirectory', 'createDirectory'] });
+    const result = await dialog.showOpenDialog(win, { title: 'Select Batch Export Folder', properties: ['openDirectory', 'createDirectory'] });
     if (result.canceled) return { canceled: true };
     const files = await getBackend().exportDirectory(ids, result.filePaths[0]);
     return { canceled: false, count: files.length, folder: result.filePaths[0] };
@@ -165,7 +165,7 @@ async function createWindow() {
   win.on('close', async event => {
     if (closeConfirmed || (!backend?.busy && !psd?.busy)) return;
     event.preventDefault();
-    const answer = await dialog.showMessageBox(win, { type: 'question', title: '仍有任务正在处理', message: '退出会停止当前任务，确定退出吗？', buttons: ['继续处理', '停止并退出'], defaultId: 0, cancelId: 0 });
+    const answer = await dialog.showMessageBox(win, { type: 'question', title: 'Tasks Still Running', message: 'Quitting will stop the active task. Are you sure you want to exit?', buttons: ['Keep Running', 'Stop and Quit'], defaultId: 0, cancelId: 0 });
     if (answer.response === 1 && win) { closeConfirmed = true; win.close(); }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -185,24 +185,24 @@ async function createWindow() {
     let workflow = null;
     if (appSmokePath) {
       const bytes = fs.readFileSync(path.join(uiRoot, 'assets/qa-zh.png')).toString('base64');
-      await win.webContents.executeJavaScript(`(() => { const d=new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(${JSON.stringify(bytes)}),c=>c.charCodeAt(0))],'安装测试.png',{type:'image/png'})); const i=document.getElementById('file-input');i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('preview-button').click(); })()`);
+      await win.webContents.executeJavaScript(`(() => { const d=new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(${JSON.stringify(bytes)}),c=>c.charCodeAt(0))],'install-test.png',{type:'image/png'})); const i=document.getElementById('file-input');i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('preview-button').click(); })()`);
       const deadline = Date.now() + 120000;
       let status;
-      do { await new Promise(resolve => setTimeout(resolve, 250)); status = await win.webContents.executeJavaScript(`document.getElementById('app-status').textContent`); } while (!status.includes('处理完成') && Date.now() < deadline);
-      if (!status.includes('成功 1')) throw new Error('安装后真实界面翻译失败：' + status);
+      do { await new Promise(resolve => setTimeout(resolve, 250)); status = await win.webContents.executeJavaScript(`document.getElementById('app-status').textContent`); } while (!status.includes('Completed') && Date.now() < deadline);
+      if (!status.includes('1 of 1 succeeded')) throw new Error('Post-install UI translation failed: ' + status);
       const decodedWidth = await win.webContents.executeJavaScript(`document.getElementById('translated-image').decode().then(() => document.getElementById('translated-image').naturalWidth)`);
-      if (decodedWidth !== 1000) throw new Error('译图未能在客户端中显示');
+      if (decodedWidth !== 1000) throw new Error('Translated image failed to display in the client');
       const docIds = [...getBackend().documents.keys()];
       const id = docIds[0], record = getBackend().record(id), before = fs.readFileSync(record.path);
-      if (!record.blocks.some(block => /Welcome/.test(block.translated))) throw new Error('未识别到预期英文翻译');
+      if (!record.blocks.some(block => /Welcome/.test(block.translated))) throw new Error('Expected English translation was not detected');
       await win.webContents.executeJavaScript(`(() => {const e=document.querySelector('.translation-table textarea');e.value='Hello from PicLingo.';e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('apply-edits').click();})()`);
       const editDeadline = Date.now() + 30000;
       let edited;
       do { await new Promise(resolve => setTimeout(resolve, 200)); edited = record.blocks[0]?.translated; } while (edited !== 'Hello from PicLingo.' && Date.now() < editDeadline);
-      if (edited !== 'Hello from PicLingo.' || before.equals(fs.readFileSync(record.path))) throw new Error('安装后译文重绘失败');
+      if (edited !== 'Hello from PicLingo.' || before.equals(fs.readFileSync(record.path))) throw new Error('Post-install re-rendering of edited translation failed');
       const exportFolder = path.join(path.dirname(path.resolve(smokePath)), 'exports'); fs.mkdirSync(exportFolder, { recursive: true });
       const first = await getBackend().exportDirectory(docIds, exportFolder), second = await getBackend().exportDirectory(docIds, exportFolder);
-      if (first[0] === second[0]) throw new Error('导出覆盖检查失败');
+      if (first[0] === second[0]) throw new Error('Export overwrite protection check failed');
       workflow = { status, translation: record.blocks, editedImageChanged: true, exported: [first, second], modelCount: (await getBackend().models()).languages.length };
       await new Promise(resolve => setTimeout(resolve, 300));
       fs.writeFileSync(path.join(path.dirname(path.resolve(smokePath)), 'app-preview.png'), (await win.webContents.capturePage()).toPNG());

@@ -14,7 +14,7 @@ namespace PicLingo.Installation
     internal static class Product
     {
         internal const string Id = "PicLingo.ImageTranslator.Desktop.7F96C460";
-        internal const string Name = "PicLingo 图译工坊";
+        internal const string Name = "PicLingo";
         internal const string Version = "1.2.0";
         internal const string Executable = "PicLingo.exe";
         internal const string Uninstaller = "Uninstall.exe";
@@ -64,11 +64,11 @@ namespace PicLingo.Installation
     {
         internal static string CanonicalDirectory(string path)
         {
-            if (String.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("请选择安装位置。");
+            if (String.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("Please select an installation directory.");
             string full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string root = Path.GetPathRoot(full).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            if (String.Equals(full, root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("不能安装到磁盘根目录，请选择独立文件夹。");
-            if (full.Length > 180) throw new InvalidOperationException("安装路径过长，请选择更短的路径（180 个字符以内）。");
+            if (String.Equals(full, root, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Cannot install to the drive root. Please choose a dedicated folder.");
+            if (full.Length > 180) throw new InvalidOperationException("Installation path is too long. Please choose a shorter path (within 180 characters).");
             return full;
         }
 
@@ -80,21 +80,21 @@ namespace PicLingo.Installation
 
         internal static string RelativeFile(string value)
         {
-            if (String.IsNullOrEmpty(value)) throw new InvalidOperationException("安装包中含有空文件名。");
+            if (String.IsNullOrEmpty(value)) throw new InvalidOperationException("Installer package contains an empty file name.");
             string normalized = value.Replace('\\', '/');
             if (normalized.StartsWith("/", StringComparison.Ordinal) || Path.IsPathRooted(normalized) || normalized.IndexOf(':') >= 0)
-                throw new InvalidOperationException("安装包包含不安全的绝对路径：" + value);
+                throw new InvalidOperationException("Installer package contains an unsafe absolute path: " + value);
             string[] segments = normalized.Split('/');
             foreach (string segment in segments)
             {
                 if (segment.Length == 0 || segment == "." || segment == ".." || segment.EndsWith(".", StringComparison.Ordinal) || segment.EndsWith(" ", StringComparison.Ordinal))
-                    throw new InvalidOperationException("安装包包含不安全的文件路径：" + value);
+                    throw new InvalidOperationException("Installer package contains an unsafe file path: " + value);
                 if (segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                    throw new InvalidOperationException("安装包包含无效文件名：" + value);
+                    throw new InvalidOperationException("Installer package contains an invalid file name: " + value);
                 string stem = segment.Split('.')[0].ToUpperInvariant();
                 if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
                     (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) && stem[3] >= '0' && stem[3] <= '9'))
-                    throw new InvalidOperationException("安装包包含 Windows 保留文件名：" + value);
+                    throw new InvalidOperationException("Installer package contains a Windows reserved file name: " + value);
             }
             return String.Join("/", segments);
         }
@@ -105,7 +105,7 @@ namespace PicLingo.Installation
             string root = CanonicalDirectory(directory);
             string full = Path.GetFullPath(Path.Combine(root, safe.Replace('/', Path.DirectorySeparatorChar)));
             if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("安装文件超出安装目录。");
+                throw new InvalidOperationException("Installer file escapes the installation directory.");
             return full;
         }
 
@@ -115,7 +115,7 @@ namespace PicLingo.Installation
             while (!String.IsNullOrEmpty(current))
             {
                 if ((Directory.Exists(current) || File.Exists(current)) && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                    throw new InvalidOperationException("安装路径中包含符号链接或目录联接，请选择普通文件夹：" + current);
+                    throw new InvalidOperationException("Installation path contains a symbolic link or directory junction. Please choose a regular folder: " + current);
                 string parent = Path.GetDirectoryName(current.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
                 if (String.Equals(parent, current, StringComparison.OrdinalIgnoreCase)) break;
                 current = parent;
@@ -125,23 +125,23 @@ namespace PicLingo.Installation
         internal static InstallManifest ReadManifest(string directory)
         {
             string marker = Path.Combine(directory, Product.Marker);
-            if (!File.Exists(marker)) throw new InvalidOperationException("此目录不是 PicLingo 安装目录。为保护您的文件，操作已停止。");
-            if (new FileInfo(marker).Length > 4 * 1024 * 1024) throw new InvalidOperationException("安装清单大小异常，操作已停止。");
+            if (!File.Exists(marker)) throw new InvalidOperationException("This folder is not a PicLingo installation directory. Operation stopped to protect your files.");
+            if (new FileInfo(marker).Length > 4 * 1024 * 1024) throw new InvalidOperationException("Installation manifest size is abnormal. Operation stopped.");
             InstallManifest manifest;
             try { manifest = new JavaScriptSerializer().Deserialize<InstallManifest>(File.ReadAllText(marker, Encoding.UTF8)); }
-            catch (Exception ex) { throw new InvalidOperationException("安装清单无法读取，未修改此目录。", ex); }
+            catch (Exception ex) { throw new InvalidOperationException("Unable to read the installation manifest. The directory was left unchanged.", ex); }
             if (manifest == null || manifest.ProductId != Product.Id || !EqualPath(manifest.InstallPath, directory) || manifest.Files == null)
-                throw new InvalidOperationException("安装清单不属于此产品或目录，操作已停止。");
+                throw new InvalidOperationException("Installation manifest does not belong to this product or directory. Operation stopped.");
             HashSet<string> files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string name in manifest.Files)
             {
                 string safe = RelativeFile(name);
                 if (String.Equals(safe, Product.Marker, StringComparison.OrdinalIgnoreCase) || !files.Add(safe))
-                    throw new InvalidOperationException("安装清单中有重复或无效项目，操作已停止。");
+                    throw new InvalidOperationException("Installation manifest contains duplicate or invalid entries. Operation stopped.");
                 Child(directory, safe);
             }
             if (!files.Contains(Product.Executable) || !files.Contains(Product.Uninstaller))
-                throw new InvalidOperationException("安装清单缺少程序文件，操作已停止。");
+                throw new InvalidOperationException("Installation manifest is missing required application files. Operation stopped.");
             return manifest;
         }
 
@@ -149,12 +149,12 @@ namespace PicLingo.Installation
         {
             string destination = CanonicalDirectory(requested);
             NoReparsePoints(destination);
-            if (File.Exists(destination)) throw new InvalidOperationException("安装位置是一个文件，请选择文件夹。");
+            if (File.Exists(destination)) throw new InvalidOperationException("The installation location is a file. Please select a folder.");
             InstallManifest previous = null;
             if (Directory.Exists(destination) && Directory.EnumerateFileSystemEntries(destination).Any())
             {
                 if (!File.Exists(Path.Combine(destination, Product.Marker)))
-                    throw new InvalidOperationException("所选文件夹已有其他文件。请选择空文件夹，或此前由 PicLingo 安装的文件夹。");
+                    throw new InvalidOperationException("The selected folder already contains other files. Please choose an empty folder or an existing PicLingo installation folder.");
                 previous = ReadManifest(destination);
             }
             using (RegistryKey key = inspectRegistration ? Registry.CurrentUser.OpenSubKey(Product.RegistryPath) : null)
@@ -162,10 +162,10 @@ namespace PicLingo.Installation
                 if (key != null)
                 {
                     if (Convert.ToString(key.GetValue("ProductId")) != Product.Id)
-                        throw new InvalidOperationException("发现同名但不属于本产品的卸载信息，未修改任何文件。");
+                        throw new InvalidOperationException("Found uninstall registration with the same name belonging to a different product. No files were modified.");
                     string registered = Convert.ToString(key.GetValue("InstallLocation"));
                     if (!EqualPath(registered, destination))
-                        throw new InvalidOperationException("PicLingo 已安装在：" + registered + "\r\n请使用原位置安装，或先卸载原版本。");
+                        throw new InvalidOperationException("PicLingo is already installed at: " + registered + "\r\nPlease install to the existing location or uninstall the previous version first.");
                 }
             }
             return new DestinationState { Directory = destination, Previous = previous };
@@ -181,10 +181,10 @@ namespace PicLingo.Installation
                 catch (IOException ex)
                 {
                     // Electron helper processes can release image mappings shortly after the main process exits.
-                    if (attempt == 39) throw new InvalidOperationException("无法修改文件，可能程序仍在运行或文件被占用。请关闭 PicLingo 后重试：\r\n" + path, ex);
+                    if (attempt == 39) throw new InvalidOperationException("Unable to modify file; the app may still be running or the file is in use. Please close PicLingo and try again:\r\n" + path, ex);
                     System.Threading.Thread.Sleep(150);
                 }
-                catch (Exception ex) { throw new InvalidOperationException("无法修改文件，请检查文件权限：\r\n" + path, ex); }
+                catch (Exception ex) { throw new InvalidOperationException("Unable to modify file. Please check file permissions:\r\n" + path, ex); }
             }
         }
 
@@ -213,7 +213,7 @@ namespace PicLingo.Installation
         private static object CreateShell()
         {
             Type type = Type.GetTypeFromProgID("WScript.Shell");
-            if (type == null) throw new InvalidOperationException("Windows 快捷方式组件不可用。");
+            if (type == null) throw new InvalidOperationException("Windows shortcut component is unavailable.");
             return Activator.CreateInstance(type);
         }
 
@@ -243,8 +243,8 @@ namespace PicLingo.Installation
         internal static void Check(string path, string directory)
         {
             if (File.Exists(path) && !BelongsTo(path, directory))
-                throw new InvalidOperationException("快捷方式名称已被其他程序使用，未覆盖：" + path);
-            if (Directory.Exists(path)) throw new InvalidOperationException("快捷方式位置已存在同名文件夹：" + path);
+                throw new InvalidOperationException("Shortcut name is already used by another application and was not overwritten: " + path);
+            if (Directory.Exists(path)) throw new InvalidOperationException("A folder with the same name already exists at the shortcut location: " + path);
         }
 
         internal static void Write(string path, string directory)
@@ -259,7 +259,7 @@ namespace PicLingo.Installation
                 type.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { Path.Combine(directory, Product.Executable) });
                 type.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { directory });
                 type.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, new object[] { Path.Combine(directory, "assets", "app.ico") + ",0" });
-                type.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "批量翻译图片中的文字" });
+                type.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, new object[] { "Batch translate text in images" });
                 type.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
             }
             finally
@@ -314,7 +314,7 @@ namespace PicLingo.Installation
         {
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(Product.RegistryPath))
             {
-                if (key == null) throw new InvalidOperationException("无法写入当前用户的卸载信息。");
+                if (key == null) throw new InvalidOperationException("Unable to write uninstall information for the current user.");
                 key.SetValue("ProductId", Product.Id);
                 key.SetValue("DisplayName", Product.Name);
                 key.SetValue("DisplayVersion", Product.Version);
@@ -343,8 +343,8 @@ namespace PicLingo.Installation
     {
         internal static string Message(Exception exception)
         {
-            if (exception is UnauthorizedAccessException) return "没有写入此位置的权限，请选择当前用户可写的文件夹。\r\n" + exception.Message;
-            if (exception is IOException) return "无法完成文件操作。请检查磁盘空间，并关闭可能正在使用安装文件的程序。\r\n" + exception.Message;
+            if (exception is UnauthorizedAccessException) return "Permission denied for this location. Please choose a folder writable by the current user.\r\n" + exception.Message;
+            if (exception is IOException) return "Unable to complete the file operation. Please check disk space and close any programs using the installation files.\r\n" + exception.Message;
             return exception.Message;
         }
 

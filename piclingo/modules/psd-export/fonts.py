@@ -1,4 +1,4 @@
-"""【待 Mac 实机验证】按 PostScript 名检查字体字形，结果仅用于 PSD 模块。"""
+"""[Pending macOS hardware verification] Checks font glyph coverage by PostScript name for the PSD module."""
 import json
 import os
 import unicodedata
@@ -49,7 +49,7 @@ class FontResolver:
                         if name.nameID == 6:
                             index.setdefault(name.toUnicode(), [str(path), number])
             except Exception:
-                # 损坏或操作系统私有字体不可解析时，交由明确的 unknown 状态报告。
+                # Corrupted or OS-private fonts that cannot be parsed are reported as unknown coverage.
                 continue
             finally:
                 if collection:

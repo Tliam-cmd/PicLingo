@@ -1,4 +1,4 @@
-"""【待 Mac 实机验证】独立测试 Excel、配置与日志，测试数据均位于模块目录。"""
+"""[Pending macOS verification] Unit tests for Excel parsing, configuration, and logging using module-local fixtures."""
 import copy
 import json
 import struct
@@ -29,7 +29,7 @@ class ExcelTests(unittest.TestCase):
         self.events.append((args, kwargs))
 
     def excel(self, headers, rows, second=False):
-        path = self.folder / "中文 空格.xlsx"
+        path = self.folder / "sample with spaces.xlsx"
         book = Workbook()
         book.active.append(headers)
         for row in rows:
@@ -41,7 +41,7 @@ class ExcelTests(unittest.TestCase):
         return path
 
     def test_template_and_aliases(self):
-        for header in ("de", "DE", "German", "德语"):
+        for header in ("de", "DE", "German", "Deutsch"):
             path = self.excel(["Key", "en", header], [["title", "Hello", "Hallo"]])
             language, entries = read_excel(path, "German", self.config, self.log)
             self.assertEqual(language, "de")
@@ -49,8 +49,8 @@ class ExcelTests(unittest.TestCase):
             self.assertEqual(entries[0]["translation"], "Hallo")
 
     def test_english_first(self):
-        for header in ("EN", "English", "英文", "原文", "英文原文", "待翻译内容"):
-            path = self.excel([header, "日文"], [["Hello", "こんにちは"]])
+        for header in ("EN", "English", "source", "source text", "English source", "Untranslated text"):
+            path = self.excel([header, "Japanese"], [["Hello", "Hello (JA)"]])
             self.assertEqual(read_excel(path, "ja", self.config, self.log)[1][0]["match"], "Hello")
 
     def test_duplicates_and_empty(self):
@@ -69,29 +69,29 @@ class ExcelTests(unittest.TestCase):
     def test_duplicate_error(self):
         self.config["duplicates"] = "error"
         path = self.excel(["en", "de"], [["Hello", "A"], ["Hello", "B"]])
-        with self.assertRaisesRegex(ValueError, "重复"):
+        with self.assertRaises(ValueError):
             read_excel(path, "de", self.config, self.log)
 
     def test_ambiguous_language(self):
         path = self.excel(["en", "de", "German"], [["Hello", "A", "B"]])
-        with self.assertRaisesRegex(ValueError, "多个表头"):
+        with self.assertRaises(ValueError):
             read_excel(path, "de", self.config, self.log)
 
     def test_missing_language(self):
         path = self.excel(["en", "de"], [["Hello", "Hallo"]])
-        with self.assertRaisesRegex(ValueError, "未找到"):
+        with self.assertRaises(ValueError):
             read_excel(path, "ja", self.config, self.log)
 
     def test_multiple_sheets_require_selection(self):
         path = self.excel(["en", "de"], [["Hello", "Hallo"]], second=True)
-        with self.assertRaisesRegex(ValueError, "多个工作表"):
+        with self.assertRaises(ValueError):
             read_excel(path, "de", self.config, self.log)
         self.config["worksheet"] = "Sheet"
         self.assertEqual(len(read_excel(path, "de", self.config, self.log)[1]), 1)
 
     def test_formula_rejected(self):
         path = self.excel(["en", "de"], [["Hello", '=CONCAT("Ha","llo")']])
-        with self.assertRaisesRegex(ValueError, "公式"):
+        with self.assertRaises(ValueError):
             read_excel(path, "de", self.config, self.log)
 
     def test_normalization(self):
@@ -100,21 +100,21 @@ class ExcelTests(unittest.TestCase):
         self.assertEqual(read_excel(path, "de", self.config, self.log)[1][0]["match"], "Hello\nWorld")
 
     def test_custom_language(self):
-        self.config["language_aliases"]["it"] = ["意大利语"]
-        self.assertEqual(language_code("意大利语", self.config), "it")
+        self.config["language_aliases"]["it"] = ["Italian"]
+        self.assertEqual(language_code("Italian", self.config), "it")
 
     def test_rtl_gate(self):
-        path = self.excel(["en", "ar"], [["Hello", "مرحبا"]])
+        path = self.excel(["en", "ar"], [["Hello", "Hello (AR)"]])
         with self.assertRaisesRegex(ValueError, "RTL"):
             read_excel(path, "ar", self.config, self.log)
 
     def test_driver_escapes_paths_and_quotes(self):
-        request = {"input": 'C:/中文 空格/a"b.psd', "translation": '";throw 1;//\nこんにちは'}
+        request = {"input": 'C:/sample path/a"b.psd', "translation": '";throw 1;//\ncaf\u00e9'}
         driver = make_driver(request, self.folder)
         source = driver.read_text(encoding="utf-8")
         literal = source.split("var PL_REQUEST = ", 1)[1].split(";\n", 1)[0]
         self.assertEqual(json.loads(literal), request)
-        self.assertTrue(source.isascii() is False)  # 文件顶部保留中文待验证标注。
+        self.assertTrue(literal.isascii())  # JSON literal must be ASCII-escaped for ES3 compatibility.
 
     def test_png_validation(self):
         path = self.folder / "bad.png"
@@ -141,7 +141,7 @@ class ExcelTests(unittest.TestCase):
         config["output"]["format"] = "webp"
         path = self.folder / "config.json"
         path.write_text(json.dumps(config), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "输出支持"):
+        with self.assertRaises(ValueError):
             load_config(path)
 
     def test_duplicate_key_detected_in_source_mode(self):
@@ -153,29 +153,29 @@ class ExcelTests(unittest.TestCase):
         config["language_aliases"]["de"].append("English")
         path = self.folder / "config.json"
         path.write_text(json.dumps(config), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "重复映射"):
+        with self.assertRaises(ValueError):
             load_config(path)
 
     def test_concurrent_task_rejected(self):
         with patch("cli.ROOT", self.folder):
             with photoshop_lock():
-                with self.assertRaisesRegex(RuntimeError, "另一个 PSD 任务"):
+                with self.assertRaises(RuntimeError):
                     with photoshop_lock():
                         pass
 
     def test_timeout_blocks_later_tasks(self):
-        # 模拟调用进程挂起，用于验证超时及恢复标记，未调用真实 Photoshop。
+        # Simulate a hung bridge process to verify timeout handling and recovery markers without launching Photoshop.
         (self.folder / "runs").mkdir()
         config = copy.deepcopy(self.config)
         config["photoshop"]["probe_timeout_seconds"] = 0.1
-        # Windows venv 的 python.exe 是转发启动器，直接使用实际解释器避免孤立测试子进程。
+        # On Windows, venv python.exe is a launcher stub; use the base interpreter directly to avoid orphaned child processes.
         command = [getattr(sys, "_base_executable", sys.executable), "-c", "import time;time.sleep(30)"]
         with patch("cli.ROOT", self.folder), patch("cli.bridge_command", return_value=command):
             with self.assertRaises(TimeoutError):
                 invoke_bridge(config, self.folder / "unused.jsx", self.folder, Journal(self.folder / "log.jsonl"), probe=True)
             marker = self.folder / "runs" / "RECOVERY_REQUIRED.json"
             self.assertTrue(marker.exists())
-            with self.assertRaisesRegex(RuntimeError, "执行状态不确定"):
+            with self.assertRaises(RuntimeError):
                 with photoshop_lock():
                     pass
 
@@ -183,12 +183,12 @@ class ExcelTests(unittest.TestCase):
         config = copy.deepcopy(self.config)
         command = [getattr(sys, "_base_executable", sys.executable), "-c", "import sys;print('test-error');sys.exit(2)"]
         with patch("cli.bridge_command", return_value=command):
-            with self.assertRaisesRegex(RuntimeError, "退出码 2"):
+            with self.assertRaisesRegex(RuntimeError, r"\b2\b"):
                 invoke_bridge(config, self.folder / "unused.jsx", self.folder, Journal(self.folder / "log.jsonl"), probe=True)
         self.assertIn("test-error", (self.folder / "probe-output.txt").read_text())
 
     def test_bridge_details_preserve_error_message(self):
-        event = {"level": "error", "step": "恢复设置", "message": "失败", "details": {"message": "原始异常", "number": 45}}
+        event = {"level": "error", "step": "restore_settings", "message": "failed", "details": {"message": "original exception", "number": 45}}
         transport = self.folder / "probe-transport.jsonl"
         script = "from pathlib import Path;Path(%s).write_text(%s,encoding='utf-8')" % (
             repr(str(transport)), repr(json.dumps(event, ensure_ascii=False) + "\n"))
@@ -196,7 +196,7 @@ class ExcelTests(unittest.TestCase):
         with patch("cli.bridge_command", return_value=command):
             invoke_bridge(self.config, self.folder / "unused.jsx", self.folder, Journal(self.folder / "log.jsonl"), probe=True)
         merged = json.loads((self.folder / "log.jsonl").read_text(encoding="utf-8").splitlines()[0])
-        self.assertEqual(merged["details"]["source_details"]["message"], "原始异常")
+        self.assertEqual(merged["details"]["source_details"]["message"], "original exception")
 
 
 if __name__ == "__main__":

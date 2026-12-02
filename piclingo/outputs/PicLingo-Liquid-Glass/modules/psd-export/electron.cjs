@@ -1,5 +1,5 @@
 'use strict';
-// 独立 PSD 调度器，和图片翻译后端分别启动、分别管理任务。
+// Standalone PSD job controller, launched and managed independently from the image translation backend.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -29,10 +29,10 @@ class PsdController {
   exportLogs(destination) { return this.run({ operation: 'logs', destination }, true); }
   async run(request, internal = false) {
     security.request(request, this.access, internal);
-    if (this.jobs.size >= 4) throw new Error('PSD 任务过多，请稍后重试');
-    if (this.busy && request.operation !== 'logs' && request.operation !== 'workbook') throw new Error('PSD 任务正在处理');
+    if (this.jobs.size >= 4) throw new Error('Too many concurrent PSD tasks; please retry later');
+    if (this.busy && request.operation !== 'logs' && request.operation !== 'workbook') throw new Error('A PSD task is already running');
     const defaults = JSON.parse(fs.readFileSync(this.configFile, 'utf8').replace(/^\uFEFF/, ''));
-    if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) throw new Error('PSD 配置文件应为 JSON 对象');
+    if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) throw new Error('PSD config file must be a JSON object');
     security.settings(defaults);
     const settings = Object.assign(Object.create(null), defaults);
     for (const [key, value] of Object.entries(request.settings || {})) {
@@ -46,7 +46,7 @@ class PsdController {
     const requestFile = path.join(directory, 'request.json');
     fs.writeFileSync(requestFile, JSON.stringify(request));
     const [executable, ...prefix] = this.command();
-    if (!fs.existsSync(executable)) throw new Error('PSD 引擎缺失，请重新安装客户端');
+    if (!fs.existsSync(executable)) throw new Error('PSD engine executable is missing; please reinstall the client');
     return new Promise((resolve, reject) => {
       const child = spawn(executable, [...prefix, '--request', requestFile, '--job', directory], {
         windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -68,12 +68,12 @@ class PsdController {
           const event = JSON.parse(line);
           if (event.event === 'result') response = event;
           else this.send({ jobId: id, ...event });
-        } catch { /* 原始输出仍完整写入日志。 */ }
+        } catch { /* Raw output is still preserved in process.log. */ }
       });
       child.stderr.on('data', data => fs.appendFileSync(path.join(directory, 'stderr.log'), data));
       child.on('error', error => finish(error));
       child.on('close', code => {
-        if (code !== 0 || !response?.ok) return finish(new Error((response?.error || `PSD 引擎退出，代码 ${code}`) + `\n日志 ${directory}`));
+        if (code !== 0 || !response?.ok) return finish(new Error((response?.error || `PSD engine exited with code ${code}`) + `\nLogs: ${directory}`));
         if (request.operation === 'export') this.lastOutput = response.result.output_dir;
         finish(null, response.result);
       });
@@ -94,10 +94,9 @@ class PsdController {
     ]);
     for (const job of this.jobs.values()) {
       fs.mkdirSync(path.join(this.stateRoot, 'runs'), { recursive: true });
-      fs.writeFileSync(path.join(this.stateRoot, 'runs/RECOVERY_REQUIRED.json'), JSON.stringify({ run_dir: job.directory, message: '客户端退出时调用尚未结束，请检查 Photoshop 与日志。' }));
+      fs.writeFileSync(path.join(this.stateRoot, 'runs/RECOVERY_REQUIRED.json'), JSON.stringify({ run_dir: job.directory, message: 'A Photoshop invocation was still running when the client exited. Please check Photoshop and the logs.' }));
       job.child.kill();
     }
   }
 }
 module.exports = { PsdController };
-

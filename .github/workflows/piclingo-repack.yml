@@ -23,7 +23,7 @@ jobs:
               if (result.data.artifacts.some(item => item.name === 'PicLingo-mac-${{ matrix.arch }}')) return;
               await new Promise(resolve => setTimeout(resolve, 15000));
             }
-            throw new Error('上游架构产物未生成');
+            throw new Error('Upstream architecture artifact was not generated');
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}

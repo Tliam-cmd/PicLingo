@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       signed:
-        description: 使用 Apple Developer 证书签名并公证
+        description: Sign and notarize with an Apple Developer certificate
         required: true
         default: false
         type: boolean

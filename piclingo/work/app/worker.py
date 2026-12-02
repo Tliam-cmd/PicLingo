@@ -34,19 +34,19 @@ def serve():
         if find_model(source, target): return
         import requests
         entries = [entry for entry in index if entry['from_code'] == source and entry['to_code'] == target]
-        if not entries: raise ValueError(f'暂时没有 {source} → {target} 的语言包')
+        if not entries: raise ValueError(f'No language pack available for {source} → {target}')
         url = entries[-1]['links'][0]
-        if not url.startswith('https://'): raise ValueError('语言包必须从 HTTPS 地址下载')
+        if not url.startswith('https://'): raise ValueError('Language packs must be downloaded over HTTPS')
         DATA.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='download-', dir=DATA) as folder:
             archive = Path(folder) / 'language.argosmodel'
             response = None
             for attempt in range(6):
                 if urlparse(url).scheme != 'https':
-                    raise ValueError('语言包及其重定向必须使用 HTTPS')
+                    raise ValueError('Language pack and redirects must use HTTPS')
                 parsed = urlparse(url)
                 if parsed.username or parsed.password or parsed.hostname != urlparse(entries[-1]['links'][0]).hostname:
-                    raise ValueError('语言包重定向到未授权来源')
+                    raise ValueError('Language pack redirected to an unauthorized host')
                 response = requests.get(url, stream=True, timeout=(15, 35), allow_redirects=False)
                 if response.status_code in (301, 302, 303, 307, 308):
                     from urllib.parse import urljoin
@@ -56,25 +56,25 @@ def serve():
                     continue
                 break
             else:
-                raise ValueError('语言包重定向次数过多')
+                raise ValueError('Too many redirects while downloading language pack')
             with response:
                 response.raise_for_status()
                 written = 0
                 with archive.open('wb') as output:
                     for chunk in response.iter_content(512 * 1024):
                         written += len(chunk)
-                        if written > 1_500_000_000: raise ValueError('语言包大小超出限制')
+                        if written > 1_500_000_000: raise ValueError('Language pack size exceeds the allowed limit')
                         output.write(chunk)
-                        progress(f'正在下载 {source} → {target} · {written / 1048576:.1f} MB')
+                        progress(f'Downloading {source} → {target} · {written / 1048576:.1f} MB')
             expected_hash = entries[-1].get('sha256')
             if expected_hash:
                 with archive.open('rb') as downloaded:
                     digest = hashlib.file_digest(downloaded, 'sha256').hexdigest()
                 if digest != expected_hash:
-                    raise ValueError('语言包 SHA256 校验失败')
+                    raise ValueError('Language pack SHA256 verification failed')
             else:
-                print(f'语言包 {source} → {target} 无发布摘要，已使用 HTTPS 同源下载及结构校验', file=sys.stderr)
-            progress(f'正在安装 {source} → {target}')
+                print(f'Language pack {source} → {target} has no published digest; verified via same-origin HTTPS download and archive structure check', file=sys.stderr)
+            progress(f'Installing {source} → {target}')
             extract_model(archive, DATA / 'models', (source, target))
 
     for line in sys.stdin:
@@ -98,7 +98,7 @@ def serve():
             elif method == 'translate':
                 source, target = params['source'], params['target']
                 for src, dst in missing_models(source, target):
-                    if params.get('offline', True): raise ValueError('缺少目标语言包，请先打开「离线语言包」安装，或关闭离线模式允许自动下载。')
+                    if params.get('offline', True): raise ValueError('Missing target language pack. Open Language Packs to install it, or disable Offline Mode to allow automatic downloads.')
                     install(src, dst, progress)
                 document = engine.analyze(params['input'], source, target, progress)
                 output = Path(params['directory']) / 'translated.png'
@@ -109,7 +109,7 @@ def serve():
             elif method == 'render':
                 document = documents[params['docId']]
                 edits = params['edits']
-                if len(edits) != len(document.blocks): raise ValueError('文字块数量不匹配，请重新识别图片')
+                if len(edits) != len(document.blocks): raise ValueError('Text block count mismatch. Please recognize the image again.')
                 for block, edit in zip(document.blocks, edits):
                     block.translated = str(edit['translated'])[:10000]
                     block.enabled = bool(edit.get('enabled', True))
@@ -119,7 +119,7 @@ def serve():
                 for doc_id in params.get('docIds', []): documents.pop(doc_id, None)
                 result = {'released': True}
             else:
-                raise ValueError('未知的本地处理请求')
+                raise ValueError('Unknown local worker request')
             send({'id': request_id, 'result': result})
         except Exception as error:
             traceback.print_exc(file=sys.stderr)

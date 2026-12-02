@@ -21,22 +21,22 @@ VERSION = "1.0.0"
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 DATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PicLingo"
 LANGUAGES = [
-    ("en", "英语 English"), ("zh", "简体中文"), ("zt", "繁體中文"),
-    ("ja", "日语 日本語"), ("ko", "韩语 한국어"), ("fr", "法语 Français"),
-    ("de", "德语 Deutsch"), ("es", "西班牙语 Español"), ("pt", "葡萄牙语"),
-    ("it", "意大利语 Italiano"), ("ru", "俄语 Русский"), ("ar", "阿拉伯语 العربية"),
-    ("th", "泰语 ไทย"), ("vi", "越南语 Tiếng Việt"), ("id", "印尼语"),
-    ("hi", "印地语 हिन्दी"), ("tr", "土耳其语"), ("nl", "荷兰语"),
-    ("pl", "波兰语"), ("uk", "乌克兰语"), ("cs", "捷克语"),
-    ("da", "丹麦语"), ("fi", "芬兰语"), ("sv", "瑞典语"),
-    ("nb", "挪威语"), ("el", "希腊语"), ("he", "希伯来语"),
-    ("fa", "波斯语"), ("ur", "乌尔都语"), ("bn", "孟加拉语"),
-    ("hu", "匈牙利语"), ("ro", "罗马尼亚语"), ("bg", "保加利亚语"),
-    ("sk", "斯洛伐克语"), ("sl", "斯洛文尼亚语"), ("lt", "立陶宛语"),
-    ("lv", "拉脱维亚语"), ("et", "爱沙尼亚语"), ("ca", "加泰罗尼亚语"),
-    ("eo", "世界语"), ("az", "阿塞拜疆语"), ("eu", "巴斯克语"),
-    ("ga", "爱尔兰语"), ("gl", "加利西亚语"), ("ms", "马来语"),
-    ("sq", "阿尔巴尼亚语"), ("tl", "菲律宾语"), ("sw", "斯瓦希里语"),
+    ("en", "English"), ("zh", "Chinese (Simplified)"), ("zt", "Chinese (Traditional)"),
+    ("ja", "Japanese"), ("ko", "Korean"), ("fr", "French"),
+    ("de", "German"), ("es", "Spanish"), ("pt", "Portuguese"),
+    ("it", "Italian"), ("ru", "Russian"), ("ar", "Arabic"),
+    ("th", "Thai"), ("vi", "Vietnamese"), ("id", "Indonesian"),
+    ("hi", "Hindi"), ("tr", "Turkish"), ("nl", "Dutch"),
+    ("pl", "Polish"), ("uk", "Ukrainian"), ("cs", "Czech"),
+    ("da", "Danish"), ("fi", "Finnish"), ("sv", "Swedish"),
+    ("nb", "Norwegian"), ("el", "Greek"), ("he", "Hebrew"),
+    ("fa", "Persian"), ("ur", "Urdu"), ("bn", "Bengali"),
+    ("hu", "Hungarian"), ("ro", "Romanian"), ("bg", "Bulgarian"),
+    ("sk", "Slovak"), ("sl", "Slovenian"), ("lt", "Lithuanian"),
+    ("lv", "Latvian"), ("et", "Estonian"), ("ca", "Catalan"),
+    ("eo", "Esperanto"), ("az", "Azerbaijani"), ("eu", "Basque"),
+    ("ga", "Irish"), ("gl", "Galician"), ("ms", "Malay"),
+    ("sq", "Albanian"), ("tl", "Filipino"), ("sw", "Swahili"),
 ]
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 
@@ -48,7 +48,7 @@ class Cancelled(Exception):
 def safe_image(path: str | Path) -> np.ndarray:
     with Image.open(path) as im:
         if im.width * im.height > 50_000_000:
-            raise ValueError("图片超过 5000 万像素，请先缩小后导入。")
+            raise ValueError("Image exceeds 50 megapixels. Please resize it before importing.")
         im = ImageOps.exif_transpose(im).convert("RGBA")
         return np.array(im)
 
@@ -96,25 +96,25 @@ def extract_model(archive: Path, dest: Path, expected=None) -> Path:
     """Validate the archive before extracting; never extract traversal members."""
     with zipfile.ZipFile(archive) as z:
         if sum(i.file_size for i in z.infolist()) > 2_000_000_000:
-            raise ValueError("语言包解压大小异常。")
+            raise ValueError("Extracted language pack size is abnormal.")
         for entry in z.namelist():
             p = Path(entry.replace("\\", "/"))
             if p.is_absolute() or ".." in p.parts or ":" in entry:
-                raise ValueError("语言包含有不安全的路径。")
+                raise ValueError("Language pack contains an unsafe path.")
         metas = [n for n in z.namelist() if n.endswith("/metadata.json")]
         if len(metas) != 1:
-            raise ValueError("语言包缺少唯一的 metadata.json。")
+            raise ValueError("Language pack is missing a unique metadata.json.")
         meta = json.loads(z.read(metas[0]))
         pair = (meta.get("from_code"), meta.get("to_code"))
         if expected and pair != tuple(expected):
-            raise ValueError("下载的语言包与目标语言不符。")
+            raise ValueError("Downloaded language pack does not match the target language.")
         prefix = metas[0].rsplit("/", 1)[0]
         required = [f"{prefix}/model/model.bin", f"{prefix}/model/config.json", f"{prefix}/sentencepiece.model"]
         if not all(n in z.namelist() for n in required):
-            raise ValueError("语言包不完整。")
+            raise ValueError("Language pack is incomplete.")
         target = dest / (pair[0] + "_" + pair[1])
         if target.exists():
-            raise ValueError("此语言包已经安装。")
+            raise ValueError("This language pack is already installed.")
         import shutil
         import tempfile
         dest.mkdir(parents=True, exist_ok=True)
@@ -143,7 +143,7 @@ class LocalTranslator:
         if pair not in self.models:
             path = find_model(*pair)
             if not path:
-                raise RuntimeError(f"缺少 {source} → {target} 离线语言包，请打开「语言包」下载。")
+                raise RuntimeError(f"Missing {source} → {target} offline language pack. Open Language Packs to download it.")
             import ctranslate2
             import sentencepiece as spm
             tokenizer = spm.SentencePieceProcessor(model_file=str(path / "sentencepiece.model"))
@@ -165,7 +165,7 @@ class LocalTranslator:
         for src, dst in route(source, target):
             tokenizer, translator = self._get(src, dst)
             # Split long OCR strings at sentence boundaries; cap token chunks below model limits.
-            pieces = [x for x in re.split(r"(?<=[。！？!?;；])\s*|\n+", translated) if x.strip()]
+            pieces = [x for x in re.split(r"(?<=[\u3002\uff01\uff1f!?;\uff1b])\s*|\n+", translated) if x.strip()]
             tokens = []
             for piece in pieces:
                 encoded = tokenizer.encode(piece, out_type=str)
@@ -223,7 +223,7 @@ class Engine:
 
     def analyze(self, path, source, target, progress=lambda _: None, cancelled=lambda: False):
         image = safe_image(path)
-        progress("识别文字")
+        progress("Recognizing text")
         if self.ocr is None:
             from rapidocr_onnxruntime import RapidOCR
             self.ocr = RapidOCR(intra_op_num_threads=2, inter_op_num_threads=1)
@@ -236,7 +236,7 @@ class Engine:
                 raise Cancelled()
             if score < 0.40:
                 continue
-            progress(f"翻译 {idx + 1}/{len(result)}")
+            progress(f"Translating {idx + 1}/{len(result)}")
             translated = self.translator.translate(text, source, target)
             blocks.append(Block(np.asarray(polygon).tolist(), text, translated, float(score), estimate_color(image, np.array(polygon))))
         return Document(str(path), blocks, target)
@@ -265,7 +265,7 @@ def _layout(text, width, size, color, rtl=False):
     return doc
 
 
-def render(document: Document, repair="智能修复", font_scale=1.0):
+def render(document: Document, repair="smart", font_scale=1.0):
     original = safe_image(document.path)
     rgb = original[:, :, :3].copy()
     alpha = original[:, :, 3].copy()
@@ -275,7 +275,7 @@ def render(document: Document, repair="智能修复", font_scale=1.0):
         polygon = np.array(block.polygon, np.int32)
         local = np.zeros_like(mask)
         cv2.fillPoly(local, [polygon], 255)
-        if repair == "纯色覆盖":
+        if repair == "solid":
             # Background sampled from a narrow ring immediately outside the OCR polygon.
             expanded = cv2.dilate(local, np.ones((7, 7), np.uint8))
             border = (expanded > 0) & (local == 0)
@@ -316,7 +316,7 @@ def render(document: Document, repair="智能修复", font_scale=1.0):
             size -= 1
             doc = _layout(block.translated, bw, size, block.color, document.target in ("ar", "he", "fa", "ur"))
         if size < 9 or doc.size().height() > bh:
-            warnings.append(f"第 {i + 1} 处译文较长，建议人工缩短。")
+            warnings.append(f"Translation block {i + 1} is long and may benefit from manual shortening.")
         painter.save()
         painter.translate(float(tl[0]), float(tl[1]))
         painter.rotate(angle)
@@ -341,11 +341,11 @@ def unique_output(directory, stem, target):
     return candidate
 
 
-def save_document(document, output, repair="智能修复", font_scale=1.0):
+def save_document(document, output, repair="smart", font_scale=1.0):
     image = render(document, repair, font_scale)
     output = Path(output)
     if not image.save(str(output), "PNG"):
-        raise OSError("保存图片失败，请检查输出文件夹权限或剩余空间。")
+        raise OSError("Failed to save image. Please check output folder permissions or available disk space.")
     document.output = str(output)
     output.with_suffix(".json").write_text(json.dumps(document.serializable(), ensure_ascii=False, indent=2), encoding="utf-8")
     return image

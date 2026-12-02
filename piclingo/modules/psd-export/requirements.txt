@@ -1,4 +1,4 @@
-# 【待 Mac 实机验证】仅安装到本模块的独立环境。
+# [Pending macOS hardware verification] Install only into this module's isolated virtual environment.
 openpyxl==3.1.5
 et-xmlfile==2.0.0
 fonttools==4.61.1

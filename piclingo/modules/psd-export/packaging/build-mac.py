@@ -1,4 +1,4 @@
-"""【待 Mac 实机验证】原生构建两个后端及 Electron DMG/ZIP，签名可选。"""
+"""[Pending macOS hardware verification] Build both backends and Electron DMG/ZIP natively on macOS, with optional signing."""
 import argparse
 import hashlib
 import json
@@ -23,8 +23,8 @@ def run(arguments, **options):
         if hasattr(output, "name"):
             output.flush()
             print(Path(output.name).read_text(encoding="utf-8", errors="replace")[-12000:])
-        # 公证命令包含应用专用密码，异常中仅输出步骤和退出码。
-        raise RuntimeError("%s 步骤失败，退出码 %s" % (Path(str(arguments[0])).name, error.returncode)) from None
+        # Notarization commands include app-specific passwords, so only include step name and exit code in the error.
+        raise RuntimeError("Step %s failed with exit code %s" % (Path(str(arguments[0])).name, error.returncode)) from None
 
 
 def main():
@@ -33,20 +33,20 @@ def main():
     parser.add_argument("--signed", action="store_true")
     args = parser.parse_args()
     if sys.platform != "darwin":
-        raise RuntimeError("Mac 后端及 DMG 需要在 macOS 原生构建")
+        raise RuntimeError("macOS backends and DMG must be built natively on macOS")
     actual = {"arm64": "arm64", "x86_64": "x64"}.get(platform.machine())
     if actual != args.arch or sys.version_info[:2] != (3, 11):
-        raise RuntimeError("请使用目标架构的 Python 3.11，当前 %s / %s" % (platform.machine(), sys.version))
+        raise RuntimeError("Please use Python 3.11 for the target architecture; current: %s / %s" % (platform.machine(), sys.version))
     if args.signed and not (os.environ.get("CSC_LINK") and os.environ.get("CSC_KEY_PASSWORD")):
-        raise RuntimeError("签名构建需要 CSC_LINK 与 CSC_KEY_PASSWORD")
+        raise RuntimeError("Signed builds require CSC_LINK and CSC_KEY_PASSWORD")
     if args.signed and not (os.environ.get("APPLE_ID") and os.environ.get("APPLE_APP_SPECIFIC_PASSWORD") and os.environ.get("APPLE_TEAM_ID")):
-        raise RuntimeError("公证需要 APPLE_ID、APPLE_APP_SPECIFIC_PASSWORD、APPLE_TEAM_ID")
+        raise RuntimeError("Notarization requires APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID")
     build = MODULE / "release" / ("mac-" + args.arch)
     build.mkdir(parents=True, exist_ok=True)
     entitlements = build / "entitlements.mac.plist"
     with (MODULE / "packaging/entitlements.mac.plist").open("rb") as source:
         entitlements_value = plistlib.load(source)
-    # 统一输出原生 XML 格式与 LF，供 AMFI 的权限解析器读取。
+    # Write standard XML plist with LF line endings for AMFI entitlement parsing.
     with entitlements.open("wb") as output_file:
         plistlib.dump(entitlements_value, output_file)
     run(["plutil", "-lint", entitlements])
@@ -56,12 +56,12 @@ def main():
     python = environment / "bin/python"
     run([python, "-m", "pip", "install", "-r", MODULE / "packaging/requirements-mac.txt"])
     ensure_models(WORKSPACE)
-    # 原有图片引擎及规格文件直接复用，保持图像处理算法原样。
+    # Reuse the existing image worker and spec file directly to keep image processing behavior unchanged.
     run([python, "-m", "PyInstaller", "--noconfirm", "--distpath", build / "ocr-dist", "--workpath", build / "ocr-work", WORKSPACE / "work/PicLingoWorker.spec"])
     run([python, "-m", "PyInstaller", "--noconfirm", "--distpath", build / "psd-dist", "--workpath", build / "psd-work", MODULE / "packaging/psd.spec"])
     probe = build / "psd-workbook-probe"
     probe.mkdir(exist_ok=True)
-    probe_request = {"operation": "workbook", "excel": str(MODULE / "samples/测试 样本/翻译 模板.xlsx")}
+    probe_request = {"operation": "workbook", "excel": str(MODULE / "samples/test-samples/translation-template.xlsx")}
     (probe / "request.json").write_text(json.dumps(probe_request, ensure_ascii=False), encoding="utf-8")
     probe_environment = os.environ.copy()
     probe_environment["PICLINGO_PSD_HOME"] = str(build / "psd-state")
@@ -70,7 +70,7 @@ def main():
             env=probe_environment, stdout=log, stderr=subprocess.STDOUT, timeout=60)
     probe_result = json.loads((probe / "response.json").read_text(encoding="utf-8"))
     if not probe_result["ok"] or len(probe_result["result"]["languages"]) != 3:
-        raise RuntimeError("Mac PSD 引擎 Excel 读取未通过")
+        raise RuntimeError("macOS PSD worker Excel workbook probe failed")
     project = build / "electron"
     project.mkdir(exist_ok=True)
     ui = WORKSPACE / "outputs/PicLingo-Liquid-Glass"
@@ -108,7 +108,7 @@ def main():
             "hardenedRuntime": True, "gatekeeperAssess": False,
             "entitlements": str(entitlements),
             "entitlementsInherit": str(entitlements),
-            "extendInfo": {"NSAppleEventsUsageDescription": "使用 Photoshop 读取 PSD 文字图层，并根据 Excel 译文导出多语言图片。"},
+            "extendInfo": {"NSAppleEventsUsageDescription": "Use Photoshop to read PSD text layers and export localized images from Excel translations."},
             "binaries": ["Contents/Resources/backend/PicLingoWorker", "Contents/Resources/psd/PicLingoPSD"],
             "notarize": args.signed,
             "artifactName": "PicLingo-${version}-${arch}.${ext}"
@@ -130,7 +130,7 @@ def main():
     run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", app_bundle])
     if args.signed:
         run(["spctl", "--assess", "--type", "execute", "--verbose=2", app_bundle])
-    # 在独立验收副本启用检查入口，正式产物继续保留生产限制。
+    # Enable the test entry point on an isolated QA copy so release artifacts keep production restrictions.
     qa_bundle = build / "qa/PicLingo.app"
     shutil.copytree(app_bundle, qa_bundle, dirs_exist_ok=True, symlinks=True)
     (qa_bundle / "Contents/Resources/piclingo-test-build.json").write_text("{}", encoding="utf-8")
@@ -141,7 +141,7 @@ def main():
         run([qa_bundle / "Contents/MacOS/PicLingo", "--app-smoke=" + str(smoke)], stdout=log, stderr=subprocess.STDOUT, timeout=300)
     result = json.loads(smoke.read_text(encoding="utf-8"))
     if not result["workflow"]["editedImageChanged"]:
-        raise RuntimeError("Mac 原有图片翻译回归未通过")
+        raise RuntimeError("macOS image translation regression check failed")
     for artifact in output.iterdir():
         if artifact.suffix not in (".dmg", ".zip"):
             continue

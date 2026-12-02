@@ -1,4 +1,4 @@
-/* 仅限定新增页面的结构，颜色、玻璃、圆角、字体与按钮复用原有组件。 */
+/* Scoped layout styles for the PSD Export page; colors, glass effects, border radius, fonts, and buttons reuse shared components. */
 #psd-page .editor-heading { flex-wrap: wrap; gap: 12px; }
 #psd-page .editor-heading > div { display: flex; gap: 10px; flex-wrap: wrap; }
 .psd-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0; }

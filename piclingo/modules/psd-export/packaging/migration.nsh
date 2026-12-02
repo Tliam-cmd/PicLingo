@@ -2,7 +2,7 @@
 
 !macro customHeader
   !ifndef BUILD_UNINSTALLER
-    Section "-安装预检"
+    Section "-InstallPreflight"
       InitPluginsDir
       File /oname=$PLUGINSDIR\PicLingoPreflight.exe "${PROJECT_DIR}\..\release\PicLingoMaintenance.exe"
       File /oname=$PLUGINSDIR\incoming.json "${PROJECT_DIR}\..\release\nsis-incoming.json"
@@ -37,7 +37,7 @@
   Pop $R0
   Pop $R1
   ${If} $R0 != 0
-    MessageBox MB_ICONSTOP "旧安装清理失败，个人文件已保留。$R1" /SD IDOK
+    MessageBox MB_ICONSTOP "Failed to clean up the legacy installation; personal files were preserved. $R1" /SD IDOK
     Abort
   ${EndIf}
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PicLingo"
@@ -48,7 +48,7 @@
   Pop $R0
   Pop $R1
   ${If} $R0 != 0
-    MessageBox MB_ICONSTOP "应用文件清理失败，请关闭正在运行的程序。$R1" /SD IDOK
+    MessageBox MB_ICONSTOP "Failed to remove application files. Please close any running instances. $R1" /SD IDOK
     Abort
   ${EndIf}
   SetOutPath $TEMP

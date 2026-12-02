@@ -15,7 +15,7 @@
     $('update-install').disabled = !downloaded; $('update-defer').disabled = !downloaded;
     if (downloaded && prompted !== value.version) {
       prompted = value.version;
-      $('update-dialog-notes').textContent = value.notes || '此版本未提供更新日志。';
+      $('update-dialog-notes').textContent = value.notes || 'No release notes provided for this version.';
       $('update-dialog').showModal();
     }
   }
@@ -26,7 +26,7 @@
   function fields() { const github = $('update-provider').value === 'github'; $('update-repository-field').hidden = !github; $('update-url-field').hidden = github; }
   $('update-provider').addEventListener('change', fields);
   $('settings-export-logs').addEventListener('click', async () => {
-    try { const result = await api.exportLogs(); if (result) status('日志已导出 · ' + result.path); } catch (error) { status(error.message); }
+    try { const result = await api.exportLogs(); if (result) status('Logs exported · ' + result.path); } catch (error) { status(error.message); }
   });
   $('update-check').addEventListener('click', async () => {
     $('update-check').disabled = true;
@@ -49,8 +49,7 @@
     $('update-provider').value = settings.provider || 'github';
     $('update-repository').value = settings.repository || ''; $('update-url').value = settings.url || '';
     $('update-automatic').checked = settings.automatic; fields();
-    status(settings.repository || settings.url ? '更新源已配置' : '尚未配置更新源');
+    status(settings.repository || settings.url ? 'Update source configured' : 'Update source not configured');
     return api.getUpdateState();
   }).then(state).catch(error => status(error.message));
 })();
-

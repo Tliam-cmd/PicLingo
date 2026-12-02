@@ -1,7 +1,7 @@
 # PicLingo
 
-图片翻译与 PSD 多语言批量出图桌面客户端。
+A desktop client for image translation and multilingual batch PSD export.
 
-项目源代码位于 `piclingo/`。Windows 1.2.0 已通过本地安装与功能验收，macOS Apple Silicon 与 Intel 通过 GitHub Actions 分别构建。
+The project source code lives in `piclingo/`. Windows 1.2.0 has passed local installation and functional acceptance, while macOS Apple Silicon and Intel builds are produced separately via GitHub Actions.
 
-PSD 模块使用 Photoshop 原生渲染和 Excel 译文。macOS Photoshop 调用、复杂排版及实验性 RTL 需客户样张验收。
+The PSD module uses native Photoshop rendering together with Excel translations. macOS Photoshop invocation, complex typography, and experimental RTL require verification with customer sample files.
